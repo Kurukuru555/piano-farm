@@ -214,6 +214,7 @@ export interface GameState {
   scores: SavedScore[];
   bounceHighScore: number;
   coinJumpHighScore: number;
+  marioClearedStage: number; // 0..5
 }
 
 export type MidiEvent =

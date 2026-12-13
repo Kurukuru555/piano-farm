@@ -6,6 +6,7 @@ import { DebugPanel } from './components/DebugPanel';
 import { FarmTab } from './components/FarmTab';
 import { Header } from './components/Header';
 import { LogTab } from './components/LogTab';
+import { MarioAdventureGame } from './components/MarioAdventureGame';
 import { MarketTab } from './components/MarketTab';
 import { MascotCard } from './components/MascotCard';
 import { MetronomePanel } from './components/MetronomePanel';
@@ -32,7 +33,7 @@ export default function App() {
   const [seedModalPlot, setSeedModalPlot] = useState<number | null>(null);
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
-  const [coinJumpOpen, setCoinJumpOpen] = useState(false);
+  const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
   const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
 
   const handleToggleSfx = () => {
@@ -133,19 +134,21 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     playSfx('tap');
-                    setCoinJumpOpen(true);
+                    setMarioMode('adventure');
                   }}
                   className="rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white p-2.5 shadow-sm text-left active:scale-[0.98] transition-all"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm leading-none">🪙</span>
+                    <span className="text-sm leading-none">🏰</span>
                     <span className="text-[10px] font-bold text-amber-100 tabular-nums">
-                      🏆 {farm.state.coinJumpHighScore.toLocaleString()}
+                      {farm.state.marioClearedStage >= 5
+                        ? '👑 クッパ撃破'
+                        : `STAGE ${farm.state.marioClearedStage}/5`}
                     </span>
                   </div>
-                  <div className="text-xs font-black mt-1">マリオジャンプ！</div>
+                  <div className="text-xs font-black mt-1">マリオ冒険！</div>
                   <div className="text-[9.5px] text-amber-100 leading-tight mt-0.5">
-                    シ→ミでコインコンボ
+                    5ステージ＆コイン連打
                   </div>
                 </button>
               </div>
@@ -355,14 +358,26 @@ export default function App() {
         />
       )}
 
-      {/* Mario Coin Jump Mini-Game Modal */}
-      {coinJumpOpen && (
+      {/* Mario 5-Stage Adventure / Coin Jump Modals */}
+      {marioMode === 'adventure' && (
+        <MarioAdventureGame
+          bleConnected={farm.bleConnected}
+          clearedStage={farm.state.marioClearedStage}
+          subscribeNoteOn={farm.subscribeNoteOn}
+          onClearStage={farm.recordMarioStageClear}
+          onSwitchToCoinJump={() => setMarioMode('coin')}
+          onClose={() => setMarioMode('closed')}
+        />
+      )}
+
+      {marioMode === 'coin' && (
         <CoinJumpGame
           bleConnected={farm.bleConnected}
           highScore={farm.state.coinJumpHighScore}
           subscribeNoteOn={farm.subscribeNoteOn}
           onFinishScore={farm.recordCoinJumpHighScore}
-          onClose={() => setCoinJumpOpen(false)}
+          onSwitchToAdventure={() => setMarioMode('adventure')}
+          onClose={() => setMarioMode('closed')}
         />
       )}
 

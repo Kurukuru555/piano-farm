@@ -1551,6 +1551,22 @@ export function usePianoFarm() {
     [showToast]
   );
 
+  const recordMarioStageClear = useCallback(
+    (stageNum: number) => {
+      setState((prev) => ({
+        ...prev,
+        marioClearedStage: Math.max(prev.marioClearedStage, stageNum),
+      }));
+      playSfx('levelUp');
+      showToast(
+        stageNum >= 5
+          ? '👑 クッパ撃破！全5ステージ完全クリアおめでとう！！'
+          : `🏁 STAGE ${stageNum} クリア！次のステージが解放されたよ！`
+      );
+    },
+    [showToast]
+  );
+
   const travelToDestination = useCallback(
     (destId: DestinationId) => {
       const dest = DESTINATION_MAP[destId];
@@ -1685,5 +1701,6 @@ export function usePianoFarm() {
     subscribeNoteOn,
     recordBounceHighScore,
     recordCoinJumpHighScore,
+    recordMarioStageClear,
   };
 }

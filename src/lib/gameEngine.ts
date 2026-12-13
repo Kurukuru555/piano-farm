@@ -84,6 +84,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     scores: [],
     bounceHighScore: 0,
     coinJumpHighScore: 0,
+    marioClearedStage: 0,
   };
 }
 
@@ -126,6 +127,8 @@ export function loadGameState(): GameState {
       bounceHighScore: typeof parsed.bounceHighScore === 'number' ? parsed.bounceHighScore : 0,
       coinJumpHighScore:
         typeof parsed.coinJumpHighScore === 'number' ? parsed.coinJumpHighScore : 0,
+      marioClearedStage:
+        typeof parsed.marioClearedStage === 'number' ? parsed.marioClearedStage : 0,
     };
   } catch {
     return createInitialState();

@@ -7,6 +7,7 @@ interface CoinJumpGameProps {
   highScore: number;
   subscribeNoteOn: (listener: (note: number, velocity: number) => void) => () => void;
   onFinishScore: (score: number) => void;
+  onSwitchToAdventure?: () => void;
   onClose: () => void;
 }
 
@@ -173,6 +174,7 @@ export const CoinJumpGame: React.FC<CoinJumpGameProps> = ({
   highScore,
   subscribeNoteOn,
   onFinishScore,
+  onSwitchToAdventure,
   onClose,
 }) => {
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
@@ -585,13 +587,24 @@ export const CoinJumpGame: React.FC<CoinJumpGameProps> = ({
                 : '📱 鍵盤の「シ → ミ」をタップでジャンプ！'}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-white/20 hover:bg-white/30"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onSwitchToAdventure && (
+              <button
+                type="button"
+                onClick={onSwitchToAdventure}
+                className="px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[10px] font-black"
+              >
+                🏰 5ステージ冒険へ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full bg-white/20 hover:bg-white/30"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* HUD */}

@@ -1,10 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { geoGraticule10, geoNaturalEarth1, geoPath } from 'd3-geo';
+import { feature } from 'topojson-client';
+import type { Topology, GeometryCollection } from 'topojson-specification';
+import countriesAtlas from 'world-atlas/countries-110m.json';
 import { CheckCircle2, Compass, Globe, Lock, MapPin, Plane, Sparkles } from 'lucide-react';
 import {
   DESTINATION_MAP,
   WORLD_DESTINATIONS,
   WorldBonuses,
 } from '../data/worldMap';
+import { playSfx } from '../lib/sfx';
 import { DestinationId } from '../types/game';
 
 interface WorldTabProps {
@@ -15,6 +20,44 @@ interface WorldTabProps {
   onTravel: (destId: DestinationId) => void;
 }
 
+const MAP_WIDTH = 540;
+const MAP_HEIGHT = 285;
+const SPACE_PIN_POS: [number, number] = [500, 34];
+
+// Precompute Natural Earth projection & country SVG paths once at module load
+const projection = geoNaturalEarth1().fitExtent(
+  [
+    [10, 14],
+    [MAP_WIDTH - 10, MAP_HEIGHT - 12],
+  ],
+  { type: 'Sphere' }
+);
+const pathGenerator = geoPath(projection);
+const spherePath = pathGenerator({ type: 'Sphere' }) || '';
+const graticulePath = pathGenerator(geoGraticule10()) || '';
+
+const topology = countriesAtlas as unknown as Topology<{
+  countries: GeometryCollection;
+}>;
+const countryFeatures = feature(topology, topology.objects.countries).features.map((f, idx) => ({
+  key: String(f.id ?? idx),
+  id: f.id !== undefined ? String(f.id).padStart(3, '0') : '',
+  d: pathGenerator(f) || '',
+}));
+
+const PIN_COORDS: Record<DestinationId, [number, number]> = WORLD_DESTINATIONS.reduce(
+  (acc, dest) => {
+    if (dest.id === 'space') {
+      acc[dest.id] = SPACE_PIN_POS;
+    } else {
+      const pt = projection([dest.lon, dest.lat]);
+      acc[dest.id] = pt ? [pt[0], pt[1]] : [MAP_WIDTH / 2, MAP_HEIGHT / 2];
+    }
+    return acc;
+  },
+  {} as Record<DestinationId, [number, number]>
+);
+
 export const WorldTab: React.FC<WorldTabProps> = ({
   coins,
   unlockedDestinations,
@@ -24,7 +67,20 @@ export const WorldTab: React.FC<WorldTabProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<DestinationId>(currentDestination);
 
-  const unlockedSet = new Set(unlockedDestinations);
+  const unlockedSet = useMemo(() => new Set(unlockedDestinations), [unlockedDestinations]);
+
+  const unlockedIsoSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const id of unlockedDestinations) {
+      const iso = DESTINATION_MAP[id]?.isoId;
+      if (iso) set.add(iso);
+    }
+    return set;
+  }, [unlockedDestinations]);
+
+  const currentIso = DESTINATION_MAP[currentDestination]?.isoId ?? null;
+  const selectedIso = DESTINATION_MAP[selectedId]?.isoId ?? null;
+
   const selected = DESTINATION_MAP[selectedId] || WORLD_DESTINATIONS[0];
   const isSelectedUnlocked = unlockedSet.has(selected.id);
   const isSelectedCurrent = currentDestination === selected.id;
@@ -32,6 +88,11 @@ export const WorldTab: React.FC<WorldTabProps> = ({
 
   const unlockedOrdered = WORLD_DESTINATIONS.filter((d) => unlockedSet.has(d.id));
   const progressPct = Math.round((unlockedDestinations.length / WORLD_DESTINATIONS.length) * 100);
+
+  const handleSelect = (id: DestinationId) => {
+    if (id !== selectedId) playSfx('tap');
+    setSelectedId(id);
+  };
 
   return (
     <div className="space-y-3">
@@ -67,76 +128,107 @@ export const WorldTab: React.FC<WorldTabProps> = ({
         </div>
       </div>
 
-      {/* Illustrated SVG World Map */}
-      <div className="rounded-3xl border-2 border-sky-300/90 bg-gradient-to-b from-sky-200 via-sky-100 to-cyan-100 p-2 shadow-sm overflow-hidden">
-        <svg viewBox="0 0 420 230" className="w-full h-auto block select-none">
+      {/* Real Natural Earth SVG World Map */}
+      <div className="rounded-3xl border-2 border-sky-300/90 bg-gradient-to-b from-slate-900 via-sky-950 to-sky-900 p-2 shadow-md overflow-hidden">
+        <svg
+          viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+          className="w-full h-auto block select-none"
+        >
           <defs>
-            <linearGradient id="spaceCorner" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#1e1b4b" />
-              <stop offset="100%" stopColor="#312e81" />
-            </linearGradient>
+            <radialGradient id="oceanGlow" cx="50%" cy="45%" r="60%">
+              <stop offset="0%" stopColor="#bae6fd" />
+              <stop offset="65%" stopColor="#7dd3fc" />
+              <stop offset="100%" stopColor="#38bdf8" />
+            </radialGradient>
+            <clipPath id="globeClip">
+              <path d={spherePath} />
+            </clipPath>
           </defs>
 
-          {/* Ocean grid lines */}
-          <g stroke="#7dd3fc" strokeWidth="0.6" opacity="0.55">
-            <line x1="0" y1="58" x2="420" y2="58" strokeDasharray="3 3" />
-            <line x1="0" y1="115" x2="420" y2="115" strokeDasharray="3 3" />
-            <line x1="0" y1="172" x2="420" y2="172" strokeDasharray="3 3" />
-            <line x1="105" y1="0" x2="105" y2="230" strokeDasharray="3 3" />
-            <line x1="210" y1="0" x2="210" y2="230" strokeDasharray="3 3" />
-            <line x1="315" y1="0" x2="315" y2="230" strokeDasharray="3 3" />
-          </g>
+          {/* Subtle Space Background Stars around globe */}
+          {[
+            [24, 24],
+            [62, 16],
+            [465, 18],
+            [522, 54],
+            [474, 48],
+            [28, 258],
+            [505, 256],
+          ].map(([sx, sy], i) => (
+            <circle key={i} cx={sx} cy={sy} r={i % 2 === 0 ? 1.4 : 1} fill="#fef08a" opacity="0.8" />
+          ))}
 
-          {/* Space Zone Corner (Top Right) */}
+          {/* Ocean Sphere */}
+          <path d={spherePath} fill="url(#oceanGlow)" stroke="#0284c7" strokeWidth="1.4" />
+
+          {/* Latitude / Longitude Graticule */}
           <path
-            d="M335 0 L420 0 L420 62 Q370 58 335 0 Z"
-            fill="url(#spaceCorner)"
-            opacity="0.88"
+            d={graticulePath}
+            fill="none"
+            stroke="#e0f2fe"
+            strokeWidth="0.55"
+            opacity="0.55"
+            clipPath="url(#globeClip)"
           />
-          <circle cx="358" cy="14" r="1.2" fill="#fef08a" />
-          <circle cx="404" cy="16" r="1.5" fill="#fef08a" />
-          <circle cx="396" cy="44" r="1.1" fill="#e0e7ff" />
-          <circle cx="366" cy="36" r="1.0" fill="#fde68a" />
 
-          {/* Stylized Warm Continents */}
-          <g fill="#a7f3d0" stroke="#34d399" strokeWidth="1.5" strokeLinejoin="round">
-            {/* North America */}
-            <path d="M35 45 Q65 28 115 36 Q135 55 122 86 Q105 104 88 114 Q74 102 60 88 Q36 74 35 45 Z" />
-            {/* South America */}
-            <path d="M104 122 Q130 120 154 146 Q156 176 134 206 Q118 202 114 176 Q100 150 104 122 Z" />
-            {/* Europe */}
-            <path d="M180 48 Q210 38 248 48 Q254 72 238 86 Q208 90 184 82 Q176 68 180 48 Z" />
-            {/* Africa */}
-            <path d="M188 94 Q225 90 256 108 Q268 134 252 164 Q236 190 218 186 Q200 162 194 134 Q180 112 188 94 Z" />
-            {/* Asia */}
-            <path d="M248 46 Q304 34 352 54 Q362 84 344 108 Q314 126 286 122 Q262 110 248 92 Z" />
-            {/* Japan */}
-            <path d="M352 84 Q362 88 360 102 Q353 106 350 96 Z" fill="#fde68a" stroke="#f59e0b" />
-            {/* Australia */}
-            <path d="M324 156 Q356 146 376 164 Q378 186 356 194 Q328 190 324 156 Z" />
+          {/* Real Countries from Natural Earth 110m */}
+          <g clipPath="url(#globeClip)">
+            {countryFeatures.map((c) => {
+              const isCurrCountry = currentIso !== null && c.id === currentIso;
+              const isUnlockedCountry = unlockedIsoSet.has(c.id);
+              const isSelCountry = selectedIso !== null && c.id === selectedIso;
+
+              let fill = '#e5eedb';
+              let stroke = '#8ab084';
+              if (isCurrCountry) {
+                fill = '#fbbf24';
+                stroke = '#b45309';
+              } else if (isUnlockedCountry) {
+                fill = '#34d399';
+                stroke = '#047857';
+              } else if (isSelCountry) {
+                fill = '#fde68a';
+                stroke = '#d97706';
+              }
+
+              return (
+                <path
+                  key={c.key}
+                  d={c.d}
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth={isCurrCountry || isSelCountry ? 1.1 : 0.55}
+                  className="transition-colors duration-300"
+                />
+              );
+            })}
           </g>
 
           {/* Flight paths connecting unlocked destinations */}
           {unlockedOrdered.map((dest, idx) => {
             if (idx === 0) return null;
             const prev = unlockedOrdered[idx - 1];
-            const midX = (prev.x + dest.x) / 2;
-            const midY = Math.min(prev.y, dest.y) - 18;
+            const [x1, y1] = PIN_COORDS[prev.id];
+            const [x2, y2] = PIN_COORDS[dest.id];
+            const midX = (x1 + x2) / 2;
+            const midY = Math.min(y1, y2) - Math.min(36, Math.hypot(x2 - x1, y2 - y1) * 0.22);
             return (
               <path
                 key={`${prev.id}-${dest.id}`}
-                d={`M ${prev.x} ${prev.y} Q ${midX} ${midY} ${dest.x} ${dest.y}`}
+                d={`M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}`}
                 fill="none"
                 stroke="#f59e0b"
-                strokeWidth="2"
-                strokeDasharray="4 3"
-                opacity="0.85"
+                strokeWidth="2.2"
+                strokeDasharray="5 3"
+                strokeLinecap="round"
+                opacity="0.92"
               />
             );
           })}
 
-          {/* Destination Pins */}
+          {/* Destination Pins (Exact Lat/Lon Projected) */}
           {WORLD_DESTINATIONS.map((dest) => {
+            const [px, py] = PIN_COORDS[dest.id];
             const isUnlocked = unlockedSet.has(dest.id);
             const isCurrent = currentDestination === dest.id;
             const isSelected = selectedId === dest.id;
@@ -144,36 +236,36 @@ export const WorldTab: React.FC<WorldTabProps> = ({
             return (
               <g
                 key={dest.id}
-                transform={`translate(${dest.x}, ${dest.y})`}
-                onClick={() => setSelectedId(dest.id)}
+                transform={`translate(${px}, ${py})`}
+                onClick={() => handleSelect(dest.id)}
                 className="cursor-pointer"
               >
                 {isSelected && (
                   <circle
-                    r="13"
+                    r="15"
                     fill="none"
                     stroke="#f43f5e"
-                    strokeWidth="2"
+                    strokeWidth="2.2"
                     className="animate-ping"
-                    opacity="0.6"
+                    opacity="0.65"
                   />
                 )}
                 <circle
-                  r={isCurrent ? 9.5 : isSelected ? 8.5 : 7}
+                  r={isCurrent ? 10.5 : isSelected ? 9.5 : 7.5}
                   fill={
                     isCurrent
                       ? '#f59e0b'
                       : isUnlocked
                         ? '#10b981'
-                        : '#94a3b8'
+                        : '#64748b'
                   }
                   stroke="#ffffff"
                   strokeWidth="2"
                 />
                 <text
-                  y="3.5"
+                  y="3.6"
                   textAnchor="middle"
-                  fontSize={isCurrent ? '9' : '8'}
+                  fontSize={isCurrent ? '10' : '8.5'}
                 >
                   {isUnlocked ? dest.flag : '🔒'}
                 </text>
@@ -181,8 +273,8 @@ export const WorldTab: React.FC<WorldTabProps> = ({
             );
           })}
         </svg>
-        <div className="text-center text-[10px] font-bold text-sky-900/75 pt-1">
-          地図上のピンをタップして旅先をチェック！
+        <div className="text-center text-[10px] font-bold text-sky-100/85 pt-1">
+          開拓した国が地図上で色づきます！ピンをタップして旅先をチェック
         </div>
       </div>
 
@@ -270,7 +362,7 @@ export const WorldTab: React.FC<WorldTabProps> = ({
               <button
                 key={dest.id}
                 type="button"
-                onClick={() => setSelectedId(dest.id)}
+                onClick={() => handleSelect(dest.id)}
                 className={`w-full flex items-center justify-between gap-2 rounded-2xl border p-2.5 text-left transition-all ${
                   isSelected
                     ? 'bg-amber-100/90 border-amber-400'

@@ -213,6 +213,7 @@ export interface GameState {
   currentDestination: DestinationId;
   scores: SavedScore[];
   bounceHighScore: number;
+  coinJumpHighScore: number;
 }
 
 export type MidiEvent =

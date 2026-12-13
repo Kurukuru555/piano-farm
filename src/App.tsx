@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BarChart3, Gamepad2, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
 import { BleConnectModal } from './components/BleConnectModal';
+import { CoinJumpGame } from './components/CoinJumpGame';
 import { DebugPanel } from './components/DebugPanel';
 import { FarmTab } from './components/FarmTab';
 import { Header } from './components/Header';
@@ -31,6 +32,7 @@ export default function App() {
   const [seedModalPlot, setSeedModalPlot] = useState<number | null>(null);
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
+  const [coinJumpOpen, setCoinJumpOpen] = useState(false);
   const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
 
   const handleToggleSfx = () => {
@@ -105,35 +107,48 @@ export default function App() {
                 currentDestination={farm.state.currentDestination}
               />
 
-              {/* Mini-Game Launcher Banner */}
-              <button
-                type="button"
-                onClick={() => {
-                  playSfx('tap');
-                  setBounceGameOpen(true);
-                }}
-                className="w-full rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:to-pink-600 text-white px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 active:scale-[0.98] transition-all"
-              >
-                <div className="flex items-center gap-2.5 text-left">
-                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                    <Gamepad2 className="w-5 h-5 text-amber-200" />
+              {/* Mini-Game Launchers (2-column compact cards) */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setBounceGameOpen(true);
+                  }}
+                  className="rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:to-pink-600 text-white p-2.5 shadow-sm text-left active:scale-[0.98] transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <Gamepad2 className="w-4 h-4 text-amber-200" />
+                    <span className="text-[10px] font-bold text-amber-200 tabular-nums">
+                      🏆 {farm.state.bounceHighScore.toLocaleString()}
+                    </span>
                   </div>
-                  <div>
-                    <div className="text-xs font-black">ミニゲーム：ぴあのポン！</div>
-                    <div className="text-[10px] text-indigo-100">
-                      落ちてくるおんぷ玉を鍵盤ではねかえそう
-                    </div>
+                  <div className="text-xs font-black mt-1">ぴあのポン！</div>
+                  <div className="text-[9.5px] text-indigo-100 leading-tight mt-0.5">
+                    おんぷ玉＆🥁GMドラム
                   </div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="text-[10px] font-bold text-amber-200">
-                    🏆 {farm.state.bounceHighScore.toLocaleString()}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setCoinJumpOpen(true);
+                  }}
+                  className="rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white p-2.5 shadow-sm text-left active:scale-[0.98] transition-all"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm leading-none">🪙</span>
+                    <span className="text-[10px] font-bold text-amber-100 tabular-nums">
+                      🏆 {farm.state.coinJumpHighScore.toLocaleString()}
+                    </span>
                   </div>
-                  <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full bg-white text-indigo-700 text-[10px] font-black">
-                    あそぶ ▶
-                  </span>
-                </div>
-              </button>
+                  <div className="text-xs font-black mt-1">マリオジャンプ！</div>
+                  <div className="text-[9.5px] text-amber-100 leading-tight mt-0.5">
+                    シ→ミでコインコンボ
+                  </div>
+                </button>
+              </div>
 
               <MetronomePanel
                 isNight={isNight}
@@ -337,6 +352,17 @@ export default function App() {
           subscribeNoteOn={farm.subscribeNoteOn}
           onFinishScore={farm.recordBounceHighScore}
           onClose={() => setBounceGameOpen(false)}
+        />
+      )}
+
+      {/* Mario Coin Jump Mini-Game Modal */}
+      {coinJumpOpen && (
+        <CoinJumpGame
+          bleConnected={farm.bleConnected}
+          highScore={farm.state.coinJumpHighScore}
+          subscribeNoteOn={farm.subscribeNoteOn}
+          onFinishScore={farm.recordCoinJumpHighScore}
+          onClose={() => setCoinJumpOpen(false)}
         />
       )}
 

@@ -1532,6 +1532,25 @@ export function usePianoFarm() {
     [showToast]
   );
 
+  const recordCoinJumpHighScore = useCallback(
+    (score: number) => {
+      if (score <= 0) return;
+      let isNewRecord = false;
+      setState((prev) => {
+        if (score > prev.coinJumpHighScore) {
+          isNewRecord = true;
+          return { ...prev, coinJumpHighScore: score };
+        }
+        return prev;
+      });
+      if (isNewRecord) {
+        playSfx('levelUp');
+        showToast(`🪙 コインジャンプ新記録 ${score.toLocaleString()}点！`);
+      }
+    },
+    [showToast]
+  );
+
   const travelToDestination = useCallback(
     (destId: DestinationId) => {
       const dest = DESTINATION_MAP[destId];
@@ -1665,5 +1684,6 @@ export function usePianoFarm() {
     travelToDestination,
     subscribeNoteOn,
     recordBounceHighScore,
+    recordCoinJumpHighScore,
   };
 }

@@ -1552,16 +1552,24 @@ export function usePianoFarm() {
   );
 
   const recordMarioStageClear = useCallback(
-    (stageNum: number) => {
-      setState((prev) => ({
-        ...prev,
-        marioClearedStage: Math.max(prev.marioClearedStage, stageNum),
-      }));
+    (stageCode: string) => {
+      setState((prev) => {
+        const nextCodes = prev.marioClearedCodes.includes(stageCode)
+          ? prev.marioClearedCodes
+          : [...prev.marioClearedCodes, stageCode];
+        return {
+          ...prev,
+          marioClearedCodes: nextCodes,
+          marioClearedStage: Math.max(prev.marioClearedStage, nextCodes.length),
+        };
+      });
       playSfx('levelUp');
       showToast(
-        stageNum >= 5
-          ? '👑 クッパ撃破！全5ステージ完全クリアおめでとう！！'
-          : `🏁 STAGE ${stageNum} クリア！次のステージが解放されたよ！`
+        stageCode === '3-5'
+          ? '👑 大魔王クッパ完全撃破！！最強ピアノマスター誕生！！'
+          : stageCode.endsWith('-5')
+            ? `🔥 STAGE ${stageCode} クッパ撃破おめでとう！！`
+            : `🏁 STAGE ${stageCode} クリア！`
       );
     },
     [showToast]

@@ -141,14 +141,14 @@ export default function App() {
                   <div className="flex items-center justify-between">
                     <span className="text-sm leading-none">🏰</span>
                     <span className="text-[10px] font-bold text-amber-100 tabular-nums">
-                      {farm.state.marioClearedStage >= 5
-                        ? '👑 クッパ撃破'
-                        : `STAGE ${farm.state.marioClearedStage}/5`}
+                      {farm.state.marioClearedCodes.includes('3-5')
+                        ? '👑 大魔王撃破'
+                        : `STAGE ${farm.state.marioClearedCodes.length}/15`}
                     </span>
                   </div>
                   <div className="text-xs font-black mt-1">マリオ冒険！</div>
                   <div className="text-[9.5px] text-amber-100 leading-tight mt-0.5">
-                    5ステージ＆コイン連打
+                    15ステージ＆コイン連打
                   </div>
                 </button>
               </div>
@@ -358,11 +358,11 @@ export default function App() {
         />
       )}
 
-      {/* Mario 5-Stage Adventure / Coin Jump Modals */}
+      {/* Mario 15-Stage Adventure / Coin Jump Modals */}
       {marioMode === 'adventure' && (
         <MarioAdventureGame
           bleConnected={farm.bleConnected}
-          clearedStage={farm.state.marioClearedStage}
+          clearedCodes={farm.state.marioClearedCodes}
           subscribeNoteOn={farm.subscribeNoteOn}
           onClearStage={farm.recordMarioStageClear}
           onSwitchToCoinJump={() => setMarioMode('coin')}

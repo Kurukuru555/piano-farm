@@ -214,7 +214,8 @@ export interface GameState {
   scores: SavedScore[];
   bounceHighScore: number;
   coinJumpHighScore: number;
-  marioClearedStage: number; // 0..5
+  marioClearedStage: number; // 0..15 total cleared count
+  marioClearedCodes: string[]; // e.g. ['1-1', '1-5', '3-5']
 }
 
 export type MidiEvent =

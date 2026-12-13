@@ -141,23 +141,25 @@ const STAGES: StageConfig[] = [
     num: 5,
     code: '5-4',
     title: 'クッパ城・最終決戦！',
-    subtitle: '両手バトル（左手＋右手）',
+    subtitle: '両手バトル（左手1音＋右手1音）',
     isTwoHand: true,
     isBoss: true,
-    totalEnemies: 12, // Bowser 12 HP!
-    speedPx: 94,
-    spawnMs: 2450,
+    totalEnemies: 8, // Bowser 8 HP
+    speedPx: 58,
+    spawnMs: 3100,
     skyTop: '#09090b',
     skyBottom: '#450a0a',
     groundColor: '#44403c',
     brickStroke: '#1c1917',
     patterns: [
       { label: '左ド + 右ミ', keys: [LK(0, '左ド'), RK(4, '右ミ')], enemyKind: 'fireball' },
-      { label: '左ソ + 右シ', keys: [LK(7, '左ソ'), RK(11, '右シ')], enemyKind: 'fireball' },
       { label: '左ファ + 右ラ', keys: [LK(5, '左ファ'), RK(9, '右ラ')], enemyKind: 'fireball' },
-      { label: '左ド + 右ドソ', keys: [LK(0, '左ド'), RK(0, '右ド'), RK(7, '右ソ')], enemyKind: 'fireball' },
-      { label: '左レ + 右ファラ', keys: [LK(2, '左レ'), RK(5, '右ファ'), RK(9, '右ラ')], enemyKind: 'fireball' },
-      { label: '左ソ + 右レソ', keys: [LK(7, '左ソ'), RK(2, '右レ'), RK(7, '右ソ')], enemyKind: 'fireball' },
+      { label: '左ソ + 右シ', keys: [LK(7, '左ソ'), RK(11, '右シ')], enemyKind: 'fireball' },
+      { label: '左ド + 右ソ', keys: [LK(0, '左ド'), RK(7, '右ソ')], enemyKind: 'fireball' },
+      { label: '左レ + 右ファ', keys: [LK(2, '左レ'), RK(5, '右ファ')], enemyKind: 'fireball' },
+      { label: '左ソ + 右レ', keys: [LK(7, '左ソ'), RK(2, '右レ')], enemyKind: 'fireball' },
+      { label: '左ファ + 右ド', keys: [LK(5, '左ファ'), RK(0, '右ド')], enemyKind: 'fireball' },
+      { label: '左ド + 右ドミ', keys: [LK(0, '左ド'), RK(0, '右ド'), RK(4, '右ミ')], enemyKind: 'fireball' },
     ],
   },
 ];
@@ -489,9 +491,10 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
         return;
       }
 
-      // Find the front-most active obstacle inside the timing zone
+      // Find the front-most active obstacle inside the timing zone (extra generous on Bowser boss)
+      const zoneMaxX = st.isBoss ? HIT_MAX_X + 55 : HIT_MAX_X + 20;
       const inZone = obstaclesRef.current
-        .filter((o) => !o.defeated && o.x >= HIT_MIN_X - 18 && o.x <= HIT_MAX_X + 20)
+        .filter((o) => !o.defeated && o.x >= HIT_MIN_X - 20 && o.x <= zoneMaxX)
         .sort((a, b) => a.x - b.x);
 
       const front = inZone[0];

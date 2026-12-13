@@ -185,6 +185,8 @@ export interface SavedScore {
   totalPages: number;
   createdAt: number;
   notes: ScoreNote[];
+  abcText?: string;
+  validationSummary?: string;
 }
 
 export interface GameState {

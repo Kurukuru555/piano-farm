@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
 import {
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Download,
   FileMusic,
   KeyRound,
   Loader2,
@@ -15,6 +17,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { downloadScoreAsMidi } from '../lib/abcParser';
 import { loadGeminiApiKey, ocrScorePagesWithGemini, saveGeminiApiKey } from '../lib/scoreOcr';
 import { parseMidiFile, parseMusicXmlFile } from '../lib/scoreImport';
 import { HandFilter, OutputTarget } from '../lib/scorePlayer';
@@ -73,6 +76,7 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
   const [preferPiano, setPreferPiano] = useState(true);
   const [startMeasure, setStartMeasure] = useState(1);
   const [endMeasure, setEndMeasure] = useState(scores[0]?.totalMeasures || 8);
+  const [showAbc, setShowAbc] = useState(false);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -434,11 +438,25 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
                 <div>
                   <div className="text-sm font-black text-stone-800">{activeScore.title}</div>
                   <div className="text-[10px] font-bold text-stone-500">
-                    BPM {activeScore.bpm} ・ {activeScore.timeSignature} ・ {activeScore.totalMeasures}小節 ・{' '}
-                    {activeScore.totalPages}P ・ {activeScore.notes.length}音
+                    BPM {activeScore.bpm} ・ {activeScore.timeSignature} ・ {activeScore.keySignature} ・{' '}
+                    {activeScore.totalMeasures}小節 ・ {activeScore.totalPages}P ・ {activeScore.notes.length}音
                   </div>
+                  {activeScore.validationSummary && (
+                    <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {activeScore.validationSummary}
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    title="MIDIファイル(.mid)を保存"
+                    onClick={() => downloadScoreAsMidi(activeScore)}
+                    className="p-1.5 rounded-lg bg-white border border-amber-200 text-sky-600 hover:bg-sky-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
                   {activeScore.source === 'ocr' && (
                     <button
                       type="button"
@@ -635,6 +653,23 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
                     className="h-full bg-emerald-500 transition-all duration-100"
                     style={{ width: `${Math.round(scorePlayProgress.ratio * 100)}%` }}
                   />
+                </div>
+              )}
+
+              {activeScore.abcText && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowAbc((s) => !s)}
+                    className="text-[10px] font-bold text-indigo-700 underline"
+                  >
+                    {showAbc ? 'ABC記譜法を閉じる' : '中間データ（ABC記譜法）を確認する'}
+                  </button>
+                  {showAbc && (
+                    <pre className="mt-1.5 max-h-36 overflow-auto rounded-xl bg-stone-900 text-emerald-300 p-2 text-[10px] font-mono whitespace-pre-wrap">
+                      {activeScore.abcText}
+                    </pre>
+                  )}
                 </div>
               )}
             </div>

@@ -81,6 +81,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     lastDailyBonusDate: null,
     unlockedDestinations: ['japan'],
     currentDestination: 'japan',
+    scores: [],
   };
 }
 
@@ -119,6 +120,7 @@ export function loadGameState(): GameState {
           ? parsed.unlockedDestinations
           : ['japan'],
       currentDestination: parsed.currentDestination || 'japan',
+      scores: Array.isArray(parsed.scores) ? parsed.scores : [],
     };
   } catch {
     return createInitialState();

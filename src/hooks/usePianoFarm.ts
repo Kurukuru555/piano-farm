@@ -42,6 +42,7 @@ import {
 } from '../lib/mascot';
 import { playSfx } from '../lib/sfx';
 import { MidiPlaybackEngine, PlaybackToneId } from '../lib/midiRecorder';
+import { HandFilter, OutputTarget, ScorePlaybackEngine } from '../lib/scorePlayer';
 import {
   buildMetronomeSessionResult,
   evaluateRhythmHit,
@@ -60,6 +61,7 @@ import {
   PracticeRecording,
   RecordedMidiEvent,
   RhythmHit,
+  SavedScore,
 } from '../types/game';
 
 const NOTE_SYMBOLS = ['♪', '♫', '♩', '♬'];
@@ -120,6 +122,17 @@ export function usePianoFarm() {
   const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [playbackTone, setPlaybackToneState] = useState<PlaybackToneId>('piano');
+  const [recordingOutputTarget, setRecordingOutputTarget] = useState<OutputTarget>('piano');
+
+  const scoreEngineRef = useRef<ScorePlaybackEngine | null>(null);
+  if (!scoreEngineRef.current) {
+    scoreEngineRef.current = new ScorePlaybackEngine();
+  }
+  const [playingScoreId, setPlayingScoreId] = useState<string | null>(null);
+  const [scorePlayProgress, setScorePlayProgress] = useState<{
+    ratio: number;
+    currentMeasure: number;
+  }>({ ratio: 0, currentMeasure: 1 });
 
   const setPlaybackTone = useCallback((tone: PlaybackToneId) => {
     setPlaybackToneState(tone);
@@ -723,11 +736,12 @@ export function usePianoFarm() {
     showToast('Bluetooth MIDIを切断しました');
   }, [showToast]);
 
-  // Cleanup BLE, playback & metronome on unmount
+  // Cleanup BLE, playback, score player & metronome on unmount
   useEffect(() => {
     return () => {
       bleConnectionRef.current?.disconnect();
       playbackEngineRef.current?.stop();
+      scoreEngineRef.current?.stop();
       metronomeEngineRef.current?.stop();
     };
   }, []);
@@ -877,6 +891,11 @@ export function usePianoFarm() {
 
       setPlayingRecordingId(recordingId);
       setPlaybackProgress(0);
+      const sendMidiFn =
+        bleConnected && recordingOutputTarget === 'piano' && bleConnectionRef.current
+          ? bleConnectionRef.current.sendMidi
+          : undefined;
+
       playbackEngineRef.current?.play(
         target,
         playbackTone,
@@ -884,10 +903,82 @@ export function usePianoFarm() {
         () => {
           setPlayingRecordingId(null);
           setPlaybackProgress(0);
-        }
+        },
+        sendMidiFn
       );
     },
-    [playbackTone, playingRecordingId, state.recordings, stopPlayback]
+    [bleConnected, playbackTone, playingRecordingId, recordingOutputTarget, state.recordings, stopPlayback]
+  );
+
+  // ---- Score OCR / MIDI / MusicXML Actions ----
+
+  const addOrUpdateScore = useCallback(
+    (score: SavedScore) => {
+      setState((prev) => {
+        const exists = prev.scores.some((s) => s.id === score.id);
+        return {
+          ...prev,
+          scores: exists
+            ? prev.scores.map((s) => (s.id === score.id ? score : s))
+            : [score, ...prev.scores].slice(0, 30),
+        };
+      });
+      showToast(`🎼 楽譜「${score.title}」（${score.notes.length}音）を保存しました！`);
+    },
+    [showToast]
+  );
+
+  const stopScorePlayback = useCallback(() => {
+    scoreEngineRef.current?.stop();
+    setPlayingScoreId(null);
+    setScorePlayProgress({ ratio: 0, currentMeasure: 1 });
+  }, []);
+
+  const deleteScore = useCallback(
+    (scoreId: string) => {
+      if (playingScoreId === scoreId) stopScorePlayback();
+      setState((prev) => ({
+        ...prev,
+        scores: prev.scores.filter((s) => s.id !== scoreId),
+      }));
+      showToast('楽譜を削除しました');
+    },
+    [playingScoreId, stopScorePlayback, showToast]
+  );
+
+  const playScore = useCallback(
+    (
+      score: SavedScore,
+      opts: {
+        speedRatio: number;
+        handFilter: HandFilter;
+        startMeasure: number;
+        endMeasure: number;
+        loop: boolean;
+        outputTarget: OutputTarget;
+      }
+    ) => {
+      stopPlayback();
+      stopScorePlayback();
+      setPlayingScoreId(score.id);
+      setScorePlayProgress({ ratio: 0, currentMeasure: opts.startMeasure });
+
+      const sendMidiFn =
+        bleConnected && opts.outputTarget === 'piano' && bleConnectionRef.current
+          ? bleConnectionRef.current.sendMidi
+          : undefined;
+
+      scoreEngineRef.current?.play(score, {
+        ...opts,
+        sendMidi: sendMidiFn,
+        onProgress: (info) => setScorePlayProgress(info),
+        onEnded: () => {
+          setPlayingScoreId(null);
+          setScorePlayProgress({ ratio: 0, currentMeasure: opts.startMeasure });
+        },
+      });
+    },
+    [bleConnected, stopPlayback, stopScorePlayback]
   );
 
   const deleteRecording = useCallback(
@@ -1502,6 +1593,14 @@ export function usePianoFarm() {
     playbackProgress,
     playbackTone,
     setPlaybackTone,
+    recordingOutputTarget,
+    setRecordingOutputTarget,
+    playingScoreId,
+    scorePlayProgress,
+    addOrUpdateScore,
+    deleteScore,
+    playScore,
+    stopScorePlayback,
     startRecording,
     stopRecording,
     playRecording,

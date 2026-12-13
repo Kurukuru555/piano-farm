@@ -213,13 +213,30 @@ class BleMidiBridge:
             "address": self.connected_address,
         }
 
+    async def send_midi_to_piano(self, midi_bytes: List[int]) -> None:
+        if not self.client or not self.client.is_connected or not midi_bytes:
+            return
+        ts = int(time.time() * 1000) & 0x1FFF
+        header = 0x80 | ((ts >> 7) & 0x3F)
+        ts_low = 0x80 | (ts & 0x7F)
+        packet = bytearray([header, ts_low] + [int(b) & 0xFF for b in midi_bytes])
+        try:
+            await self.client.write_gatt_char(BLE_MIDI_CHAR_UUID, packet, response=False)
+        except Exception as exc:
+            print(f"[BLE] MIDI送信エラー: {exc}")
+
     async def ws_handler(self, websocket: Any) -> None:
         self.ws_clients.add(websocket)
         print(f"[WS] ブラウザ接続 (接続数: {len(self.ws_clients)})")
         try:
             await websocket.send(json.dumps(self.current_status_payload(), ensure_ascii=False))
-            async for _ in websocket:
-                pass
+            async for raw_msg in websocket:
+                try:
+                    data = json.loads(raw_msg)
+                    if data.get("type") == "send_midi" and isinstance(data.get("bytes"), list):
+                        await self.send_midi_to_piano(data["bytes"])
+                except Exception:
+                    pass
         except Exception:
             pass
         finally:

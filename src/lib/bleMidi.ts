@@ -21,7 +21,24 @@ export interface ConnectionProgress {
 export interface BleMidiConnection {
   deviceName: string;
   mode: 'ble' | 'webmidi' | 'ws-bridge';
+  sendMidi: (bytes: number[]) => void;
   disconnect: () => void;
+}
+
+/**
+ * Encodes a 2- or 3-byte MIDI message into a BLE-MIDI GATT packet.
+ */
+export function encodeBleMidiPacket(midiBytes: number[]): Uint8Array<ArrayBuffer> {
+  const ts = Date.now() & 0x1fff;
+  const header = 0x80 | ((ts >> 7) & 0x3f);
+  const tsLow = 0x80 | (ts & 0x7f);
+  const arr = new Uint8Array(new ArrayBuffer(2 + midiBytes.length));
+  arr[0] = header;
+  arr[1] = tsLow;
+  for (let i = 0; i < midiBytes.length; i++) {
+    arr[2 + i] = midiBytes[i] & 0xff;
+  }
+  return arr;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -223,6 +240,8 @@ interface WebBluetoothCharacteristic extends EventTarget {
   readValue?: () => Promise<DataView>;
   startNotifications: () => Promise<unknown>;
   stopNotifications: () => Promise<unknown>;
+  writeValueWithoutResponse?: (value: BufferSource) => Promise<void>;
+  writeValue?: (value: BufferSource) => Promise<void>;
 }
 
 interface WebBluetoothServer {
@@ -424,9 +443,24 @@ export async function connectBleMidi(
 
   report('connected', `${deviceName} に接続しました！鍵盤を弾いてみてください`);
 
+  const sendMidi = (midiBytes: number[]) => {
+    if (!characteristic || !device.gatt?.connected) return;
+    const pkt = encodeBleMidiPacket(midiBytes);
+    try {
+      if (typeof characteristic.writeValueWithoutResponse === 'function') {
+        characteristic.writeValueWithoutResponse(pkt).catch(() => {});
+      } else if (typeof characteristic.writeValue === 'function') {
+        characteristic.writeValue(pkt).catch(() => {});
+      }
+    } catch {
+      // Ignore transient BLE write queue errors
+    }
+  };
+
   return {
     deviceName,
     mode: 'ble',
+    sendMidi,
     disconnect: () => {
       try {
         characteristic?.removeEventListener(
@@ -480,9 +514,21 @@ export async function connectWebMidi(
   const label = names.find((n) => /wu-bt10|casio|privia/i.test(n)) || names[0];
   onProgress?.({ step: 'connected', message: `Web MIDI (${label}) に接続しました！` });
 
+  const outputs = Array.from(access.outputs.values());
+  const sendMidi = (midiBytes: number[]) => {
+    for (const out of outputs) {
+      try {
+        out.send(midiBytes);
+      } catch {
+        // Ignore output send errors
+      }
+    }
+  };
+
   return {
     deviceName: label,
     mode: 'webmidi',
+    sendMidi,
     disconnect: () => {
       for (const input of inputs) {
         input.onmidimessage = null;
@@ -537,6 +583,15 @@ export async function connectWsBridge(
       resolve({
         deviceName: 'Python Bridge (WU-BT10)',
         mode: 'ws-bridge',
+        sendMidi: (midiBytes: number[]) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ type: 'send_midi', bytes: midiBytes }));
+            } catch {
+              // ignore
+            }
+          }
+        },
         disconnect: () => {
           manualClose = true;
           try {

@@ -98,6 +98,9 @@ export class MidiPlaybackEngine {
   private schedulerId: number | null = null;
   private rafId: number | null = null;
   private activeNodes: Array<{ stop: () => void }> = [];
+  private midiTimers: number[] = [];
+  private activeMidiNotes = new Set<number>();
+  private activeSendMidi: ((bytes: number[]) => void) | null = null;
   private isPlaying = false;
   private currentTone: PlaybackToneId = 'piano';
 
@@ -244,10 +247,52 @@ export class MidiPlaybackEngine {
     recording: PracticeRecording,
     tone: PlaybackToneId,
     onProgress: (ratio: number) => void,
-    onEnded: () => void
+    onEnded: () => void,
+    sendMidi?: (bytes: number[]) => void
   ): void {
     this.stop();
     this.currentTone = tone;
+
+    // If sendMidi is provided, play directly on the connected PX-S1100 piano!
+    if (sendMidi) {
+      this.isPlaying = true;
+      this.activeSendMidi = sendMidi;
+      const totalMs = Math.max(600, recording.durationMs);
+      const startPerf = performance.now();
+
+      for (const ev of recording.events) {
+        const tid = window.setTimeout(() => {
+          if (!this.isPlaying) return;
+          if (ev.type === 'noteOn' && ev.note !== undefined) {
+            sendMidi([0x90, ev.note & 0x7f, (ev.velocity ?? 80) & 0x7f]);
+            this.activeMidiNotes.add(ev.note);
+          } else if (ev.type === 'noteOff' && ev.note !== undefined) {
+            sendMidi([0x80, ev.note & 0x7f, 0]);
+            this.activeMidiNotes.delete(ev.note);
+          } else if (ev.type === 'damper') {
+            sendMidi([0xb0, 64, (ev.value ?? (ev.pressed ? 127 : 0)) & 0x7f]);
+          }
+        }, Math.max(0, ev.offsetMs));
+        this.midiTimers.push(tid);
+      }
+
+      const tick = () => {
+        if (!this.isPlaying) return;
+        const ratio = Math.min(1, (performance.now() - startPerf) / totalMs);
+        onProgress(ratio);
+        if (ratio < 1) this.rafId = window.requestAnimationFrame(tick);
+      };
+      this.rafId = window.requestAnimationFrame(tick);
+
+      const endTid = window.setTimeout(() => {
+        this.stop();
+        onProgress(0);
+        onEnded();
+      }, totalMs + 300);
+      this.midiTimers.push(endTid);
+      return;
+    }
+
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -308,6 +353,19 @@ export class MidiPlaybackEngine {
       n.stop();
     }
     this.activeNodes = [];
+    for (const tid of this.midiTimers) {
+      window.clearTimeout(tid);
+    }
+    this.midiTimers = [];
+    if (this.activeSendMidi) {
+      for (const note of this.activeMidiNotes) {
+        this.activeSendMidi([0x80, note & 0x7f, 0]);
+      }
+      this.activeSendMidi([0xb0, 64, 0]);
+      this.activeSendMidi([0xb0, 123, 0]);
+    }
+    this.activeMidiNotes.clear();
+    this.activeSendMidi = null;
   }
 }
 

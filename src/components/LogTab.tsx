@@ -20,6 +20,7 @@ import {
   PLAYBACK_TONES,
   PlaybackToneId,
 } from '../lib/midiRecorder';
+import { HandFilter, OutputTarget } from '../lib/scorePlayer';
 import {
   DailyPracticeLog,
   EncyclopediaEntry,
@@ -27,9 +28,11 @@ import {
   CropId,
   MetronomeSessionResult,
   PracticeRecording,
+  SavedScore,
 } from '../types/game';
 import { CropArt } from './CropArt';
 import { MascotArt } from './MascotArt';
+import { ScorePanel } from './ScorePanel';
 
 interface LogTabProps {
   todayLog: DailyPracticeLog;
@@ -43,10 +46,30 @@ interface LogTabProps {
   playingRecordingId: string | null;
   playbackProgress: number;
   playbackTone: PlaybackToneId;
+  recordingOutputTarget: OutputTarget;
+  bleConnected: boolean;
+  scores: SavedScore[];
+  playingScoreId: string | null;
+  scorePlayProgress: { ratio: number; currentMeasure: number };
   onChangePlaybackTone: (tone: PlaybackToneId) => void;
+  onChangeRecordingOutputTarget: (target: OutputTarget) => void;
   onPlayRecording: (id: string) => void;
   onDeleteRecording: (id: string) => void;
   onRenameRecording: (id: string, title: string) => void;
+  onAddOrUpdateScore: (score: SavedScore) => void;
+  onDeleteScore: (id: string) => void;
+  onPlayScore: (
+    score: SavedScore,
+    opts: {
+      speedRatio: number;
+      handFilter: HandFilter;
+      startMeasure: number;
+      endMeasure: number;
+      loop: boolean;
+      outputTarget: OutputTarget;
+    }
+  ) => void;
+  onStopScore: () => void;
   onResetData: () => void;
 }
 
@@ -69,10 +92,20 @@ export const LogTab: React.FC<LogTabProps> = ({
   playingRecordingId,
   playbackProgress,
   playbackTone,
+  recordingOutputTarget,
+  bleConnected,
+  scores,
+  playingScoreId,
+  scorePlayProgress,
   onChangePlaybackTone,
+  onChangeRecordingOutputTarget,
   onPlayRecording,
   onDeleteRecording,
   onRenameRecording,
+  onAddOrUpdateScore,
+  onDeleteScore,
+  onPlayScore,
+  onStopScore,
   onResetData,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -160,6 +193,18 @@ export const LogTab: React.FC<LogTabProps> = ({
         </div>
       </div>
 
+      {/* Sheet Music OCR & PX-S1100 Demo Playback */}
+      <ScorePanel
+        scores={scores}
+        bleConnected={bleConnected}
+        playingScoreId={playingScoreId}
+        scorePlayProgress={scorePlayProgress}
+        onAddOrUpdateScore={onAddOrUpdateScore}
+        onDeleteScore={onDeleteScore}
+        onPlayScore={onPlayScore}
+        onStopScore={onStopScore}
+      />
+
       {/* MIDI Performance Recordings Library */}
       <div className="rounded-2xl bg-white/90 border border-amber-200 p-3.5 shadow-xs">
         <div className="flex items-center justify-between">
@@ -169,6 +214,35 @@ export const LogTab: React.FC<LogTabProps> = ({
           </div>
           <span className="text-xs font-bold text-stone-500">{recordings.length} / 30件</span>
         </div>
+
+        {/* Recording Output Target (PX-S1100 vs Phone Speaker) */}
+        {bleConnected && (
+          <div className="mt-2 flex items-center gap-1.5 text-[11px]">
+            <span className="font-bold text-stone-500">出力先:</span>
+            <button
+              type="button"
+              onClick={() => onChangeRecordingOutputTarget('piano')}
+              className={`px-2.5 py-0.5 rounded-full font-extrabold ${
+                recordingOutputTarget === 'piano'
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-amber-100 text-stone-700'
+              }`}
+            >
+              🎹 PX-S1100本体
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeRecordingOutputTarget('speaker')}
+              className={`px-2.5 py-0.5 rounded-full font-extrabold ${
+                recordingOutputTarget === 'speaker'
+                  ? 'bg-sky-500 text-white'
+                  : 'bg-amber-100 text-stone-700'
+              }`}
+            >
+              📱 スマホ音色
+            </button>
+          </div>
+        )}
 
         {/* Tone Selector for Playback */}
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

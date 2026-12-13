@@ -196,10 +196,20 @@ export default function App() {
               playingRecordingId={farm.playingRecordingId}
               playbackProgress={farm.playbackProgress}
               playbackTone={farm.playbackTone}
+              recordingOutputTarget={farm.recordingOutputTarget}
+              bleConnected={farm.bleConnected}
+              scores={farm.state.scores}
+              playingScoreId={farm.playingScoreId}
+              scorePlayProgress={farm.scorePlayProgress}
               onChangePlaybackTone={farm.setPlaybackTone}
+              onChangeRecordingOutputTarget={farm.setRecordingOutputTarget}
               onPlayRecording={farm.playRecording}
               onDeleteRecording={farm.deleteRecording}
               onRenameRecording={farm.renameRecording}
+              onAddOrUpdateScore={farm.addOrUpdateScore}
+              onDeleteScore={farm.deleteScore}
+              onPlayScore={farm.playScore}
+              onStopScore={farm.stopScorePlayback}
               onResetData={farm.resetGameData}
             />
           )}

@@ -161,6 +161,32 @@ export interface MetronomeSessionResult {
   recentDeltas: number[]; // last ~32 hits for mini chart
 }
 
+export type ScoreHand = 'right' | 'left';
+
+export interface ScoreNote {
+  midi: number; // 21..108
+  startBeat: number; // 0-based quarter-note beats from start
+  durationBeats: number; // duration in quarter-note beats
+  velocity: number; // 1..127
+  hand: ScoreHand;
+  measure: number; // 1-based measure number
+  page: number; // 1-based page number
+}
+
+export interface SavedScore {
+  id: string;
+  title: string;
+  source: 'ocr' | 'midi' | 'musicxml';
+  bpm: number;
+  timeSignature: string;
+  beatsPerMeasure: number;
+  keySignature: string;
+  totalMeasures: number;
+  totalPages: number;
+  createdAt: number;
+  notes: ScoreNote[];
+}
+
 export interface GameState {
   coins: number;
   unlockedPlots: number; // 2 to 9
@@ -183,6 +209,7 @@ export interface GameState {
   lastDailyBonusDate: string | null;
   unlockedDestinations: DestinationId[];
   currentDestination: DestinationId;
+  scores: SavedScore[];
 }
 
 export type MidiEvent =

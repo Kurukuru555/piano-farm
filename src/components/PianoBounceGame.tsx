@@ -5,6 +5,7 @@ import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
 
 type Difficulty = 'easy' | 'normal' | 'challenge' | 'drum';
+type DrumLevel = 'easy' | 'normal' | 'hard';
 
 interface PianoBounceGameProps {
   bleConnected: boolean;
@@ -48,54 +49,52 @@ const ALL_KEYS: KeyDef[] = [...WHITE_KEYS, ...BLACK_KEYS];
 const KEY_BY_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.midi, k]));
 const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.drumMidi, k]));
 
-// Musical GM Drum groove patterns (arrays of simultaneous GM MIDI notes per 8th-note step!)
-// 36=Kick(C2), 38=Snare(D2), 42=Closed HH(F#2), 46=Open HH(A#2), 41/45/47=Toms, 48=Crash(C3)
-const DRUM_PATTERNS: number[][][] = [
-  // Pattern 1: Classic 8-beat rock groove
-  [
-    [36, 42],
-    [42],
-    [38, 42],
-    [42],
-    [36, 42],
-    [36, 42],
-    [38, 42],
-    [46],
-  ],
-  // Pattern 2: Driving Pop groove with Crash on 1
-  [
-    [36, 48],
-    [42],
-    [38, 42],
-    [42],
-    [36, 42],
-    [42],
-    [38, 42],
-    [42],
-  ],
-  // Pattern 3: Four-on-the-floor dance beat + Clap/Open HH
-  [
-    [36, 42],
-    [46],
-    [36, 38],
-    [42],
-    [36, 42],
-    [46],
-    [36, 38],
-    [42],
-  ],
-  // Pattern 4: Groovy beat + Tom fill-in!
-  [
-    [36, 42],
-    [42],
-    [38, 42],
-    [42],
-    [47],
-    [45],
-    [41],
-    [36, 48],
-  ],
-];
+// Musical GM Drum groove patterns by difficulty level
+// 36=Kick(C2), 38=Snare(D2), 39=Clap(D#2), 42=Closed HH(F#2), 46=Open HH(A#2), 41/45/47=Toms, 48=Crash(C3)
+const DRUM_LEVEL_CONFIG: Record<
+  DrumLevel,
+  {
+    label: string;
+    desc: string;
+    baseSpeed: number;
+    spawnIntervalMs: number;
+    patterns: number[][][];
+  }
+> = {
+  easy: {
+    label: 'かんたん',
+    desc: '3点基本・ゆっくり',
+    baseSpeed: 118,
+    spawnIntervalMs: 780,
+    patterns: [
+      // Simple steady 8-beat (Kick / Snare / Closed HH only)
+      [[36, 42], [42], [38, 42], [42], [36, 42], [42], [38, 42], [42]],
+      [[36], [42], [38], [42], [36, 42], [42], [38, 42], [42]],
+    ],
+  },
+  normal: {
+    label: 'ふつう',
+    desc: 'HH開＆クラッシュ',
+    baseSpeed: 150,
+    spawnIntervalMs: 600,
+    patterns: [
+      [[36, 42], [42], [38, 42], [42], [36, 42], [36, 42], [38, 42], [46]],
+      [[36, 48], [42], [38, 42], [42], [36, 42], [42], [38, 42], [42]],
+      [[36, 42], [46], [36, 38], [42], [36, 42], [46], [36, 38], [42]],
+    ],
+  },
+  hard: {
+    label: 'むずかしい',
+    desc: '高速＆タム回し',
+    baseSpeed: 192,
+    spawnIntervalMs: 460,
+    patterns: [
+      [[36, 48], [42], [38, 42], [36], [36, 42], [46], [38, 39], [42]],
+      [[36, 42], [36], [38, 42], [42], [47], [45], [41], [36, 48]],
+      [[36, 42], [46], [38, 42], [36, 42], [47, 45], [41], [38, 42], [36, 48]],
+    ],
+  },
+};
 
 const DIFFICULTY_CONFIG: Record<
   Difficulty,
@@ -177,6 +176,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   onClose,
 }) => {
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
+  const [drumLevel, setDrumLevel] = useState<DrumLevel>('easy');
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -202,10 +202,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const livesRef = useRef(3);
   const phaseRef = useRef<'ready' | 'playing' | 'gameover'>('ready');
   const difficultyRef = useRef<Difficulty>('easy');
+  const drumLevelRef = useRef<DrumLevel>('easy');
   const rewardGivenRef = useRef(false);
 
   phaseRef.current = phase;
   difficultyRef.current = difficulty;
+  drumLevelRef.current = drumLevel;
 
   const isDrumMode = difficulty === 'drum';
 
@@ -421,21 +423,23 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         // 1. Update physics if playing
         if (phaseRef.current === 'playing') {
           const mode = difficultyRef.current;
+          const drumCfg = DRUM_LEVEL_CONFIG[drumLevelRef.current];
           const cfg = DIFFICULTY_CONFIG[mode];
+          const baseSpeed = mode === 'drum' ? drumCfg.baseSpeed : cfg.baseSpeed;
+          const baseInterval = mode === 'drum' ? drumCfg.spawnIntervalMs : cfg.spawnIntervalMs;
           const speedBoost =
             mode === 'drum'
-              ? 1 + Math.min(0.35, bouncedRef.current * 0.005)
+              ? 1 + Math.min(0.28, bouncedRef.current * 0.004)
               : 1 + Math.min(0.75, bouncedRef.current * 0.015);
-          const interval = Math.max(380, cfg.spawnIntervalMs / speedBoost);
+          const interval = Math.max(340, baseInterval / speedBoost);
 
           if (now - lastSpawnMsRef.current >= interval) {
             lastSpawnMsRef.current = now;
             const stepId = nextStepIdRef.current++;
 
             if (mode === 'drum') {
-              // Spawn a real musical GM drum beat step (often 2 simultaneous balls!)
-              const pattern =
-                DRUM_PATTERNS[drumPatternIndexRef.current % DRUM_PATTERNS.length];
+              const patterns = drumCfg.patterns;
+              const pattern = patterns[drumPatternIndexRef.current % patterns.length];
               const stepNotes = pattern[drumStepIndexRef.current % pattern.length];
 
               for (const gmNote of stepNotes) {
@@ -451,7 +455,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   x: kDef.xRatio,
                   y: -22,
                   vx: 0,
-                  vy: cfg.baseSpeed * speedBoost,
+                  vy: baseSpeed * speedBoost,
                   bounced: false,
                   alpha: 1,
                 });
@@ -460,10 +464,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               drumStepIndexRef.current += 1;
               if (drumStepIndexRef.current >= pattern.length) {
                 drumStepIndexRef.current = 0;
-                // Cycle through groove patterns every 2 bars
                 if (nextStepIdRef.current % 16 === 0) {
                   drumPatternIndexRef.current =
-                    (drumPatternIndexRef.current + 1) % DRUM_PATTERNS.length;
+                    (drumPatternIndexRef.current + 1) % patterns.length;
                 }
               }
             } else {
@@ -478,7 +481,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 x: chosen.xRatio,
                 y: -22,
                 vx: 0,
-                vy: cfg.baseSpeed * speedBoost,
+                vy: baseSpeed * speedBoost,
                 bounced: false,
                 alpha: 1,
               });
@@ -804,6 +807,32 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Drum Difficulty Selector */}
+              {isDrumMode && (
+                <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
+                  {(['easy', 'normal', 'hard'] as DrumLevel[]).map((lv) => (
+                    <button
+                      key={lv}
+                      type="button"
+                      onClick={() => {
+                        playSfx('tap');
+                        setDrumLevel(lv);
+                      }}
+                      className={`rounded-xl py-1.5 px-1 border text-center transition-all ${
+                        drumLevel === lv
+                          ? 'bg-rose-500 text-white border-rose-300 font-black shadow-xs'
+                          : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                      }`}
+                    >
+                      <div className="text-[11px]">{DRUM_LEVEL_CONFIG[lv].label}</div>
+                      <div className="text-[8.5px] opacity-85">
+                        {DRUM_LEVEL_CONFIG[lv].desc}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <button
                 type="button"

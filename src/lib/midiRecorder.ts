@@ -1,4 +1,10 @@
 import { PracticeRecording, RecordedMidiEvent } from '../types/game';
+import {
+  ensureGrandPianoLoaded,
+  getReadyGrandPiano,
+  getSharedAudioContext,
+  stopGrandPiano,
+} from './grandPiano';
 
 export type PlaybackToneId = 'piano' | 'epiano' | 'musicbox' | 'harpsichord' | 'chiptune';
 
@@ -109,17 +115,7 @@ export class MidiPlaybackEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return null;
-      this.ctx = new Ctx();
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
+    this.ctx = getSharedAudioContext();
     return this.ctx;
   }
 
@@ -131,6 +127,21 @@ export class MidiPlaybackEngine {
     const tone = this.currentTone;
     const startTime = originAudioTime + item.startSec;
     const endTime = originAudioTime + item.endSec;
+
+    // Use real Salamander Grand Piano samples when tone is 'piano' and loaded
+    if (tone === 'piano') {
+      const realPiano = getReadyGrandPiano();
+      if (realPiano) {
+        realPiano.start({
+          note: item.note,
+          velocity: Math.max(18, Math.min(127, item.velocity)),
+          time: startTime,
+          duration: Math.max(0.08, endTime - startTime),
+        });
+        return;
+      }
+    }
+
     const releaseSec =
       tone === 'musicbox' ? 0.55 : tone === 'chiptune' ? 0.04 : tone === 'harpsichord' ? 0.09 : 0.16;
     const stopTime = endTime + releaseSec + 0.06;
@@ -296,47 +307,56 @@ export class MidiPlaybackEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
 
+    const startPlayback = () => {
+      if (!this.isPlaying) return;
+      const notes = buildScheduledNotes(recording.events, recording.durationMs);
+      const totalSec = Math.max(
+        0.6,
+        recording.durationMs / 1000,
+        notes.length > 0 ? notes[notes.length - 1].endSec + 0.2 : 0.6
+      );
+
+      const startLeadSec = 0.08;
+      const originAudioTime = ctx.currentTime + startLeadSec;
+      const lookaheadSec = 0.25;
+      let nextIdx = 0;
+
+      const scheduleBatch = () => {
+        if (!this.isPlaying) return;
+        const horizon = ctx.currentTime + lookaheadSec;
+        while (nextIdx < notes.length && originAudioTime + notes[nextIdx].startSec <= horizon) {
+          this.scheduleNote(ctx, notes[nextIdx], originAudioTime);
+          nextIdx++;
+        }
+
+        if (ctx.currentTime >= originAudioTime + totalSec + 0.2) {
+          this.stop();
+          onProgress(0);
+          onEnded();
+        }
+      };
+
+      scheduleBatch();
+      this.schedulerId = window.setInterval(scheduleBatch, 25);
+
+      const updateProgress = () => {
+        if (!this.isPlaying) return;
+        const elapsedSec = Math.max(0, ctx.currentTime - originAudioTime);
+        const ratio = Math.min(1, elapsedSec / totalSec);
+        onProgress(ratio);
+        if (ratio < 1) {
+          this.rafId = window.requestAnimationFrame(updateProgress);
+        }
+      };
+      this.rafId = window.requestAnimationFrame(updateProgress);
+    };
+
     this.isPlaying = true;
-    const notes = buildScheduledNotes(recording.events, recording.durationMs);
-    const totalSec = Math.max(
-      0.6,
-      recording.durationMs / 1000,
-      notes.length > 0 ? notes[notes.length - 1].endSec + 0.2 : 0.6
-    );
-
-    const startLeadSec = 0.08;
-    const originAudioTime = ctx.currentTime + startLeadSec;
-    const lookaheadSec = 0.25;
-    let nextIdx = 0;
-
-    const scheduleBatch = () => {
-      if (!this.isPlaying) return;
-      const horizon = ctx.currentTime + lookaheadSec;
-      while (nextIdx < notes.length && originAudioTime + notes[nextIdx].startSec <= horizon) {
-        this.scheduleNote(ctx, notes[nextIdx], originAudioTime);
-        nextIdx++;
-      }
-
-      if (ctx.currentTime >= originAudioTime + totalSec + 0.2) {
-        this.stop();
-        onProgress(0);
-        onEnded();
-      }
-    };
-
-    scheduleBatch();
-    this.schedulerId = window.setInterval(scheduleBatch, 25);
-
-    const updateProgress = () => {
-      if (!this.isPlaying) return;
-      const elapsedSec = Math.max(0, ctx.currentTime - originAudioTime);
-      const ratio = Math.min(1, elapsedSec / totalSec);
-      onProgress(ratio);
-      if (ratio < 1) {
-        this.rafId = window.requestAnimationFrame(updateProgress);
-      }
-    };
-    this.rafId = window.requestAnimationFrame(updateProgress);
+    if (tone === 'piano' && !getReadyGrandPiano()) {
+      void ensureGrandPianoLoaded(3500).then(() => startPlayback());
+    } else {
+      startPlayback();
+    }
   }
 
   public stop(): void {
@@ -353,6 +373,7 @@ export class MidiPlaybackEngine {
       n.stop();
     }
     this.activeNodes = [];
+    stopGrandPiano();
     for (const tid of this.midiTimers) {
       window.clearTimeout(tid);
     }

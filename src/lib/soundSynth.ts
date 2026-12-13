@@ -1,21 +1,17 @@
-// Lightweight Web Audio API piano-like synth for the debug onscreen keyboard
-let audioCtx: AudioContext | null = null;
-
-function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  if (!audioCtx) {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return null;
-    audioCtx = new Ctx();
-  }
-  if (audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
-  }
-  return audioCtx;
-}
+import { getReadyGrandPiano, getSharedAudioContext } from './grandPiano';
 
 export function playPreviewTone(midiNote: number, velocity: number, damperOn = false): void {
-  const ctx = getAudioContext();
+  const realPiano = getReadyGrandPiano();
+  if (realPiano) {
+    realPiano.start({
+      note: midiNote,
+      velocity: Math.max(18, Math.min(127, velocity)),
+      duration: damperOn ? 1.4 : 0.55,
+    });
+    return;
+  }
+
+  const ctx = getSharedAudioContext();
   if (!ctx) return;
 
   const freq = 440 * Math.pow(2, (midiNote - 69) / 12);

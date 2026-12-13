@@ -1,4 +1,10 @@
 import { SavedScore, ScoreNote } from '../types/game';
+import {
+  ensureGrandPianoLoaded,
+  getReadyGrandPiano,
+  getSharedAudioContext,
+  stopGrandPiano,
+} from './grandPiano';
 
 export type HandFilter = 'both' | 'right' | 'left';
 export type OutputTarget = 'piano' | 'speaker';
@@ -30,21 +36,21 @@ export class ScorePlaybackEngine {
   private activeAudioNodes: Array<{ stop: () => void }> = [];
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const Ctx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return null;
-      this.ctx = new Ctx();
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
+    this.ctx = getSharedAudioContext();
     return this.ctx;
   }
 
   private playWebAudioNote(midi: number, velocity: number, durationSec: number): void {
+    const realPiano = getReadyGrandPiano();
+    if (realPiano) {
+      realPiano.start({
+        note: midi,
+        velocity: Math.max(18, Math.min(127, velocity)),
+        duration: Math.max(0.08, Math.min(3.8, durationSec)),
+      });
+      return;
+    }
+
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -187,7 +193,13 @@ export class ScorePlaybackEngine {
       this.timers.push(endTimer);
     };
 
-    schedulePass();
+    if (!usePiano && !getReadyGrandPiano()) {
+      void ensureGrandPianoLoaded(3500).then(() => {
+        if (this.isPlaying) schedulePass();
+      });
+    } else {
+      schedulePass();
+    }
   }
 
   public stop(): void {
@@ -214,5 +226,6 @@ export class ScorePlaybackEngine {
       n.stop();
     }
     this.activeAudioNodes = [];
+    stopGrandPiano();
   }
 }

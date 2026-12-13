@@ -23,7 +23,21 @@ export type HealthStatus = 'healthy' | 'dry' | 'wilted' | 'withered';
 
 export type SkyPhase = 'morning' | 'day' | 'sunset' | 'dusk' | 'night';
 
-export type TabId = 'farm' | 'market' | 'shop' | 'log';
+export type TabId = 'farm' | 'market' | 'shop' | 'world' | 'log';
+
+export type DestinationId =
+  | 'japan'
+  | 'seoul'
+  | 'sydney'
+  | 'vienna'
+  | 'bonn'
+  | 'warsaw'
+  | 'paris'
+  | 'london'
+  | 'cairo'
+  | 'newyork'
+  | 'rio'
+  | 'space';
 
 export interface CropDefinition {
   id: CropId;
@@ -167,6 +181,8 @@ export interface GameState {
   rhythmHistory: MetronomeSessionResult[];
   mascotExp: number;
   lastDailyBonusDate: string | null;
+  unlockedDestinations: DestinationId[];
+  currentDestination: DestinationId;
 }
 
 export type MidiEvent =

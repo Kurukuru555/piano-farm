@@ -22,6 +22,7 @@ interface DebugPanelProps {
   onSimulate100: (expressive: boolean) => void;
   onAdvance24Hours: () => void;
   onAddDebugExp: (amount: number) => void;
+  onAddDebugCoins: (amount: number) => void;
 }
 
 // Two octaves around Middle C (C3=48 .. B4=71) to test Left (<60) and Right (>=60) hands
@@ -66,6 +67,7 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   onSimulate100,
   onAdvance24Hours,
   onAddDebugExp,
+  onAddDebugCoins,
 }) => {
   const [open, setOpen] = useState(false);
   const [velocity, setVelocity] = useState(85);
@@ -315,6 +317,13 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
                 className="flex-1 py-2 px-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold active:scale-95"
               >
                 +50,000 EXP（大幅進化）
+              </button>
+              <button
+                type="button"
+                onClick={() => onAddDebugCoins(10000)}
+                className="py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black active:scale-95"
+              >
+                +10,000G
               </button>
             </div>
           </div>

@@ -8,6 +8,7 @@ import {
   QUALITY_MAP,
   SHOP_ITEMS,
 } from '../data/catalog';
+import { DESTINATION_MAP, getWorldBonuses } from '../data/worldMap';
 import {
   BleMidiConnection,
   connectBleMidi,
@@ -47,6 +48,7 @@ import {
 } from '../lib/metronome';
 import {
   CropId,
+  DestinationId,
   ExpressivenessBreakdown,
   FloatingParticle,
   GameState,
@@ -212,6 +214,13 @@ export function usePianoFarm() {
     () => getMascotProgress(state.mascotExp),
     [state.mascotExp]
   );
+
+  const worldBonuses = useMemo(
+    () => getWorldBonuses(state.unlockedDestinations),
+    [state.unlockedDestinations]
+  );
+  const worldBonusesRef = useRef(worldBonuses);
+  worldBonusesRef.current = worldBonuses;
 
   // Apply wilt quality penalty automatically when farm enters wilted state
   useEffect(() => {
@@ -448,7 +457,12 @@ export function usePianoFarm() {
       const qualityExpMult = getExpMultiplierForQuality(breakdown.rank);
       const baseNoteExp = Math.max(
         1,
-        Math.round(noteOnCount * qualityExpMult * (spamDetected ? 0.1 : 1.0))
+        Math.round(
+          noteOnCount *
+            qualityExpMult *
+            worldBonusesRef.current.expMult *
+            (spamDetected ? 0.1 : 1.0)
+        )
       );
 
       setState((prev) => {
@@ -488,7 +502,8 @@ export function usePianoFarm() {
 
           const compostMult = plot.hasCompost ? 1.1 : 1.0;
           const drinkMult = plot.hasNutritionDrink ? 1.5 : 1.0;
-          const gained = totalGrowthFactor * compostMult * drinkMult;
+          const gained =
+            totalGrowthFactor * compostMult * drinkMult * worldBonusesRef.current.growthMult;
 
           if (plot.growthPoints < crop.requiredPoints) {
             const needed = crop.requiredPoints - plot.growthPoints;
@@ -1062,7 +1077,8 @@ export function usePianoFarm() {
         item.cropId,
         item.quality,
         boomingCrops,
-        item.premiumTier
+        item.premiumTier,
+        worldBonuses.sellMult
       );
       setState((prev) => ({
         ...prev,
@@ -1073,7 +1089,7 @@ export function usePianoFarm() {
         `💰 ${CROP_MAP[item.cropId].name}を ${price.toLocaleString()}G で売却！${isBooming ? '（高騰ボーナス！）' : ''}`
       );
     },
-    [state.basket, boomingCrops, showToast]
+    [state.basket, boomingCrops, worldBonuses.sellMult, showToast]
   );
 
   const sellAllBasket = useCallback(() => {
@@ -1084,7 +1100,8 @@ export function usePianoFarm() {
         item.cropId,
         item.quality,
         boomingCrops,
-        item.premiumTier
+        item.premiumTier,
+        worldBonuses.sellMult
       ).price;
     }
     const count = state.basket.length;
@@ -1094,7 +1111,7 @@ export function usePianoFarm() {
       basket: [],
     }));
     showToast(`💰 ${count}品をまとめて ${total.toLocaleString()}G で売却しました！`);
-  }, [state.basket, boomingCrops, showToast]);
+  }, [state.basket, boomingCrops, worldBonuses.sellMult, showToast]);
 
   const buySeed = useCallback(
     (cropId: CropId, quantity = 1) => {
@@ -1368,6 +1385,51 @@ export function usePianoFarm() {
     [showToast]
   );
 
+  const addDebugCoins = useCallback(
+    (amount: number) => {
+      setState((prev) => ({ ...prev, coins: prev.coins + amount }));
+      showToast(`💰 テスト用コイン +${amount.toLocaleString()}G！`);
+    },
+    [showToast]
+  );
+
+  const travelToDestination = useCallback(
+    (destId: DestinationId) => {
+      const dest = DESTINATION_MAP[destId];
+      if (!dest) return;
+
+      const alreadyUnlocked = state.unlockedDestinations.includes(destId);
+      if (alreadyUnlocked) {
+        setState((prev) => ({ ...prev, currentDestination: destId }));
+        showToast(`${dest.flag} ${dest.name}へお出かけしました！`);
+        return;
+      }
+
+      if (state.coins < dest.cost) {
+        showToast('コインが足りません！');
+        return;
+      }
+
+      setState((prev) => {
+        if (prev.unlockedDestinations.includes(destId) || prev.coins < dest.cost) {
+          return prev;
+        }
+        return {
+          ...prev,
+          coins: prev.coins - dest.cost,
+          unlockedDestinations: [...prev.unlockedDestinations, destId],
+          currentDestination: destId,
+          mascotExp: prev.mascotExp + dest.travelExpReward,
+        };
+      });
+
+      showToast(
+        `✈️ ${dest.flag} ${dest.name}を開拓！${dest.souvenirEmoji}「${dest.souvenirName}」(${dest.bonusLabel}) を獲得！`
+      );
+    },
+    [state.coins, state.unlockedDestinations, showToast]
+  );
+
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
     keystrokes: 0,
@@ -1447,6 +1509,9 @@ export function usePianoFarm() {
     dismissMetronomeResult,
     mascotProgress,
     mascotReacting,
+    worldBonuses,
     addDebugMascotExp,
+    addDebugCoins,
+    travelToDestination,
   };
 }

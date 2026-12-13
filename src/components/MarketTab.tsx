@@ -9,6 +9,8 @@ interface MarketTabProps {
   basket: HarvestedItem[];
   boomingCrops: CropId[];
   todayKey: string;
+  worldSellMult: number;
+  worldSellPct: number;
   onSellItem: (itemId: string) => void;
   onSellAll: () => void;
 }
@@ -17,12 +19,16 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   basket,
   boomingCrops,
   todayKey,
+  worldSellMult,
+  worldSellPct,
   onSellItem,
   onSellAll,
 }) => {
   const totalValue = basket.reduce(
     (sum, item) =>
-      sum + getSellPrice(item.cropId, item.quality, boomingCrops, item.premiumTier).price,
+      sum +
+      getSellPrice(item.cropId, item.quality, boomingCrops, item.premiumTier, worldSellMult)
+        .price,
     0
   );
 
@@ -67,6 +73,11 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             <h2 className="text-sm font-extrabold text-stone-800">
               出荷カゴ（{basket.length}品）
             </h2>
+            {worldSellPct > 0 && (
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                🌍 旅ボーナス+{worldSellPct}%
+              </span>
+            )}
           </div>
 
           {basket.length > 0 && (
@@ -97,7 +108,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 item.cropId,
                 item.quality,
                 boomingCrops,
-                item.premiumTier
+                item.premiumTier,
+                worldSellMult
               );
 
               return (

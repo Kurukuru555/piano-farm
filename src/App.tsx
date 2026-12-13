@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, ShoppingBag, Sprout, Store } from 'lucide-react';
+import { BarChart3, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
 import { BleConnectModal } from './components/BleConnectModal';
 import { DebugPanel } from './components/DebugPanel';
 import { FarmTab } from './components/FarmTab';
@@ -11,6 +11,7 @@ import { MetronomePanel } from './components/MetronomePanel';
 import { SeedModal } from './components/SeedModal';
 import { ShopTab } from './components/ShopTab';
 import { SkyBackdrop } from './components/SkyBackdrop';
+import { WorldTab } from './components/WorldTab';
 import { usePianoFarm } from './hooks/usePianoFarm';
 import { useWakeLock } from './hooks/useWakeLock';
 import { CropId, TabId } from './types/game';
@@ -19,7 +20,8 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'farm', label: '畑', icon: Sprout },
   { id: 'market', label: 'マルシェ', icon: ShoppingBag },
   { id: 'shop', label: 'ショップ', icon: Store },
-  { id: 'log', label: '練習ログ', icon: BarChart3 },
+  { id: 'world', label: '世界旅', icon: Globe },
+  { id: 'log', label: 'ログ', icon: BarChart3 },
 ];
 
 export default function App() {
@@ -87,6 +89,7 @@ export default function App() {
                 health={farm.farmHealth.status}
                 qualityRank={farm.expressiveness.rank}
                 isReacting={farm.mascotReacting}
+                currentDestination={farm.state.currentDestination}
               />
 
               <MetronomePanel
@@ -138,8 +141,20 @@ export default function App() {
               basket={farm.state.basket}
               boomingCrops={farm.boomingCrops}
               todayKey={farm.todayKey}
+              worldSellMult={farm.worldBonuses.sellMult}
+              worldSellPct={farm.worldBonuses.sellPct}
               onSellItem={farm.sellBasketItem}
               onSellAll={farm.sellAllBasket}
+            />
+          )}
+
+          {activeTab === 'world' && (
+            <WorldTab
+              coins={farm.state.coins}
+              unlockedDestinations={farm.state.unlockedDestinations}
+              currentDestination={farm.state.currentDestination}
+              worldBonuses={farm.worldBonuses}
+              onTravel={farm.travelToDestination}
             />
           )}
 
@@ -190,14 +205,15 @@ export default function App() {
             onSimulate100={farm.simulateHundredKeystrokes}
             onAdvance24Hours={farm.advance24Hours}
             onAddDebugExp={farm.addDebugMascotExp}
+            onAddDebugCoins={farm.addDebugCoins}
           />
         </main>
 
-        {/* Bottom 4-Tab Navigation */}
+        {/* Bottom 5-Tab Navigation */}
         <nav className="fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto max-w-md px-3 pb-2.5 pt-1">
             <div
-              className={`grid grid-cols-4 gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur-md ${
+              className={`grid grid-cols-5 gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur-md ${
                 isNight
                   ? 'bg-slate-900/92 border-indigo-700/70'
                   : 'bg-amber-50/95 border-amber-200'

@@ -79,6 +79,8 @@ export function createInitialState(nowMs = Date.now()): GameState {
     rhythmHistory: [],
     mascotExp: 0,
     lastDailyBonusDate: null,
+    unlockedDestinations: ['japan'],
+    currentDestination: 'japan',
   };
 }
 
@@ -112,6 +114,11 @@ export function loadGameState(): GameState {
       rhythmHistory: Array.isArray(parsed.rhythmHistory) ? parsed.rhythmHistory : [],
       mascotExp: typeof parsed.mascotExp === 'number' ? parsed.mascotExp : 0,
       lastDailyBonusDate: parsed.lastDailyBonusDate ?? null,
+      unlockedDestinations:
+        Array.isArray(parsed.unlockedDestinations) && parsed.unlockedDestinations.length > 0
+          ? parsed.unlockedDestinations
+          : ['japan'],
+      currentDestination: parsed.currentDestination || 'japan',
     };
   } catch {
     return createInitialState();
@@ -191,7 +198,8 @@ export function getSellPrice(
   cropId: CropId,
   quality: QualityRank,
   boomingCrops: CropId[],
-  premiumTier: PremiumTier = 0
+  premiumTier: PremiumTier = 0,
+  worldSellMult = 1.0
 ): { price: number; isBooming: boolean; premiumMultiplier: number } {
   const crop = CROP_MAP[cropId];
   const qualityMult = QUALITY_MAP[quality].multiplier;
@@ -199,7 +207,7 @@ export function getSellPrice(
   const isBooming = boomingCrops.includes(cropId);
   const marketMult = isBooming ? 1.5 : 1.0;
   return {
-    price: Math.round(crop.basePrice * qualityMult * premiumMult * marketMult),
+    price: Math.round(crop.basePrice * qualityMult * premiumMult * marketMult * worldSellMult),
     isBooming,
     premiumMultiplier: premiumMult,
   };

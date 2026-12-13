@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import { DESTINATION_MAP } from '../data/worldMap';
 import { getMascotSpeech, MascotProgressInfo } from '../lib/mascot';
-import { HealthStatus, QualityRank, SkyPhase } from '../types/game';
+import { DestinationId, HealthStatus, QualityRank, SkyPhase } from '../types/game';
 import { MascotArt, MascotMood } from './MascotArt';
 
 interface MascotCardProps {
@@ -10,6 +11,7 @@ interface MascotCardProps {
   health: HealthStatus;
   qualityRank: QualityRank;
   isReacting: boolean;
+  currentDestination: DestinationId;
 }
 
 export const MascotCard: React.FC<MascotCardProps> = ({
@@ -18,11 +20,13 @@ export const MascotCard: React.FC<MascotCardProps> = ({
   health,
   qualityRank,
   isReacting,
+  currentDestination,
 }) => {
   const [tapCount, setTapCount] = useState(0);
   const [justTapped, setJustTapped] = useState(false);
 
   const isNight = skyPhase === 'night';
+  const dest = DESTINATION_MAP[currentDestination];
 
   const handleTapMascot = () => {
     setTapCount((c) => c + 1);
@@ -79,6 +83,11 @@ export const MascotCard: React.FC<MascotCardProps> = ({
           <div className="flex items-center justify-between gap-1.5 flex-wrap">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-sm font-black truncate">{progress.stage.name}</span>
+              {dest && dest.id !== 'japan' && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 shrink-0">
+                  {dest.flag} {dest.name}
+                </span>
+              )}
             </div>
             <span
               className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${progress.stage.badgeColor}`}

@@ -30,7 +30,7 @@ async function fileToOptimizedBase64(file: File): Promise<{ base64: string; mime
     const url = URL.createObjectURL(file);
     img.onload = () => {
       try {
-        const maxDim = 1600;
+        const maxDim = 2048;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           const ratio = Math.min(maxDim / width, maxDim / height);
@@ -45,7 +45,7 @@ async function fileToOptimizedBase64(file: File): Promise<{ base64: string; mime
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         const base64 = dataUrl.split(',')[1] || '';
         resolve({ base64, mimeType: 'image/jpeg' });
       } catch (err) {
@@ -62,6 +62,17 @@ async function fileToOptimizedBase64(file: File): Promise<{ base64: string; mime
   });
 }
 
+type CompactNoteTuple = [number, number, number, number, string?, number?];
+
+interface VerboseNoteObj {
+  measure: number;
+  beatInMeasure: number;
+  midi: number;
+  durationBeats: number;
+  hand?: string;
+  velocity?: number;
+}
+
 interface GeminiPageResponse {
   title?: string;
   bpm?: number;
@@ -69,14 +80,7 @@ interface GeminiPageResponse {
   beatsPerMeasure?: number;
   keySignature?: string;
   measureCount?: number;
-  notes?: Array<{
-    measure: number;
-    beatInMeasure: number;
-    midi: number;
-    durationBeats: number;
-    hand?: string;
-    velocity?: number;
-  }>;
+  notes?: Array<CompactNoteTuple | VerboseNoteObj>;
 }
 
 function extractJsonObject(raw: string): GeminiPageResponse {
@@ -158,50 +162,73 @@ export async function ocrScorePagesWithGemini(params: {
         ? `This is page ${pageNum} continuing from the previous page. Previous page context: Key=${keySignature}, TimeSignature=${timeSignature} (${beatsPerMeasure} quarter-note beats/measure), Tempo=${bpm} BPM. Inherit these unless explicitly changed on this page.`
         : `This is page 1 of a piano sheet music score. Read the title, key signature, time signature, tempo (default 96 BPM if unmarked), and all measures carefully.`;
 
-    const prompt = [
-      'You are an expert Optical Music Recognition (OMR) piano score reader.',
+    const basePrompt = [
+      'You are an expert Optical Music Recognition (OMR) pianist and score transcriber.',
       continuityContext,
-      'Carefully transcribe every playable note on this page (both treble/right hand and bass/left hand staves) into accurate MIDI note numbers (Middle C = C4 = 60).',
-      'Apply the key signature sharps/flats and any measure accidentals accurately.',
-      'For chords, give all notes in the chord the exact same measure and beatInMeasure.',
-      'Number measures on this page starting at 1.',
-      'Return ONLY raw JSON (no markdown, no explanation) with this exact structure:',
-      '{"title":"Song Title","bpm":96,"timeSignature":"4/4","beatsPerMeasure":4,"keySignature":"C major","measureCount":8,"notes":[{"measure":1,"beatInMeasure":0,"midi":60,"durationBeats":1,"hand":"right","velocity":78}]}',
+      'IMPORTANT: Read EVERY staff system on this sheet music image from top to bottom, and EVERY measure from left to right.',
+      'Transcribe ALL playable notes in ALL measures for BOTH Right Hand ("R", treble staff) and Left Hand ("L", bass staff). A full piano page usually contains 80 to 500+ notes — NEVER stop after 1 measure or output a sample!',
+      'Apply the key signature sharps/flats and accidentals accurately. Middle C (C4) = MIDI 60.',
+      'For simultaneous chord notes, use the exact same measure and beatInMeasure.',
+      'Number measures on this page sequentially starting at 1.',
+      'Use COMPACT array tuples for each note: [measure, beatInMeasure, midi, durationBeats, "R"|"L", velocity]',
+      'Return ONLY raw JSON (no markdown, no comments):',
+      '{"title":"Piece Title","bpm":120,"timeSignature":"4/4","beatsPerMeasure":4,"keySignature":"A minor","measureCount":16,"notes":[[1,0,64,0.5,"R",75],[1,0,45,2,"L",70],[1,0.5,69,0.5,"R",78],[1,1,72,0.5,"R",80],[2,0,71,1,"R",82],[2,0,52,2,"L",72]]}',
     ].join('\n');
 
-    const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
-    let rawText = '';
-    let lastErr: unknown = null;
+    const callModel = async (promptText: string): Promise<GeminiPageResponse> => {
+      const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+      let rawText = '';
+      let lastErr: unknown = null;
 
-    for (const modelName of modelsToTry) {
-      try {
-        const response = await ai.interactions.create({
-          model: modelName,
-          input: [
-            { type: 'text', text: prompt },
-            { type: 'image', data: base64, mime_type: mimeType },
-          ],
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-          },
-        });
-        rawText = response.output_text || '';
-        if (rawText.trim()) break;
-      } catch (err) {
-        lastErr = err;
+      for (const modelName of modelsToTry) {
+        try {
+          const response = await ai.interactions.create({
+            model: modelName,
+            input: [
+              { type: 'text', text: promptText },
+              { type: 'image', data: base64, mime_type: mimeType },
+            ],
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+            },
+            generation_config: {
+              max_output_tokens: 16384,
+              temperature: 0.1,
+            },
+          });
+          rawText = response.output_text || '';
+          if (rawText.trim()) break;
+        } catch (err) {
+          lastErr = err;
+        }
       }
-    }
 
-    if (!rawText.trim()) {
-      throw new Error(formatGeminiError(lastErr));
-    }
+      if (!rawText.trim()) {
+        throw new Error(formatGeminiError(lastErr));
+      }
 
-    let parsed: GeminiPageResponse;
-    try {
-      parsed = extractJsonObject(rawText);
-    } catch {
-      throw new Error(`ページ ${idx + 1} の解析結果をJSONとして読み取れませんでした。もう一度お試しください。`);
+      try {
+        return extractJsonObject(rawText);
+      } catch {
+        throw new Error(
+          `ページ ${idx + 1} の解析結果をJSONとして読み取れませんでした。もう一度お試しください。`
+        );
+      }
+    };
+
+    let parsed = await callModel(basePrompt);
+    // If the model returned fewer than 5 notes, retry once with an explicit reminder
+    if (!parsed.notes || parsed.notes.length < 5) {
+      onProgress?.(
+        idx + 1,
+        files.length,
+        `ページ ${idx + 1}/${files.length} の音符を再精査中…`
+      );
+      parsed = await callModel(
+        basePrompt +
+          '\nCRITICAL: Your previous attempt missed almost all notes. Carefully scan EVERY measure on EVERY line of the sheet music and output ALL right-hand and left-hand notes!'
+      );
     }
 
     if (pageNum === 1) {
@@ -219,16 +246,42 @@ export async function ocrScorePagesWithGemini(params: {
     const pageNotes = Array.isArray(parsed.notes) ? parsed.notes : [];
     let maxMeasureOnPage = Math.max(1, Math.round(parsed.measureCount || 1));
 
-    for (const n of pageNotes) {
-      const localMeasure = Math.max(1, Math.round(n.measure || 1));
+    for (const rawNote of pageNotes) {
+      let localMeasureRaw: number;
+      let beatRaw: number;
+      let midiRaw: number;
+      let durRaw: number;
+      let handRaw: string | undefined;
+      let velRaw: number | undefined;
+
+      if (Array.isArray(rawNote)) {
+        localMeasureRaw = Number(rawNote[0]);
+        beatRaw = Number(rawNote[1]);
+        midiRaw = Number(rawNote[2]);
+        durRaw = Number(rawNote[3]);
+        handRaw = rawNote[4];
+        velRaw = rawNote[5];
+      } else {
+        localMeasureRaw = Number(rawNote.measure);
+        beatRaw = Number(rawNote.beatInMeasure);
+        midiRaw = Number(rawNote.midi);
+        durRaw = Number(rawNote.durationBeats);
+        handRaw = rawNote.hand;
+        velRaw = rawNote.velocity;
+      }
+
+      if (!Number.isFinite(midiRaw)) continue;
+
+      const localMeasure = Math.max(1, Math.round(localMeasureRaw || 1));
       if (localMeasure > maxMeasureOnPage) maxMeasureOnPage = localMeasure;
       const globalMeasure = runningMeasureOffset + localMeasure;
-      const beatInMeasure = Math.max(0, Number(n.beatInMeasure) || 0);
+      const beatInMeasure = Math.max(0, Number.isFinite(beatRaw) ? beatRaw : 0);
       const startBeat = (globalMeasure - 1) * beatsPerMeasure + beatInMeasure;
-      const midi = Math.max(21, Math.min(108, Math.round(n.midi)));
-      const durationBeats = Math.max(0.125, Math.min(16, Number(n.durationBeats) || 1));
-      const hand: ScoreHand = n.hand === 'left' ? 'left' : 'right';
-      const velocity = Math.max(30, Math.min(120, Math.round(n.velocity || 78)));
+      const midi = Math.max(21, Math.min(108, Math.round(midiRaw)));
+      const durationBeats = Math.max(0.125, Math.min(16, Number.isFinite(durRaw) ? durRaw : 1));
+      const hStr = String(handRaw || 'R').toLowerCase();
+      const hand: ScoreHand = hStr === 'l' || hStr === 'left' ? 'left' : 'right';
+      const velocity = Math.max(30, Math.min(120, Math.round(velRaw || 78)));
 
       allNotes.push({
         midi,

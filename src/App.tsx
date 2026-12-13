@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
+import { BarChart3, Gamepad2, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
 import { BleConnectModal } from './components/BleConnectModal';
 import { DebugPanel } from './components/DebugPanel';
 import { FarmTab } from './components/FarmTab';
@@ -8,6 +8,7 @@ import { LogTab } from './components/LogTab';
 import { MarketTab } from './components/MarketTab';
 import { MascotCard } from './components/MascotCard';
 import { MetronomePanel } from './components/MetronomePanel';
+import { PianoBounceGame } from './components/PianoBounceGame';
 import { SeedModal } from './components/SeedModal';
 import { ShopTab } from './components/ShopTab';
 import { SkyBackdrop } from './components/SkyBackdrop';
@@ -29,6 +30,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('farm');
   const [seedModalPlot, setSeedModalPlot] = useState<number | null>(null);
   const [bleModalOpen, setBleModalOpen] = useState(false);
+  const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
 
   const handleToggleSfx = () => {
@@ -102,6 +104,36 @@ export default function App() {
                 isReacting={farm.mascotReacting}
                 currentDestination={farm.state.currentDestination}
               />
+
+              {/* Mini-Game Launcher Banner */}
+              <button
+                type="button"
+                onClick={() => {
+                  playSfx('tap');
+                  setBounceGameOpen(true);
+                }}
+                className="w-full rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:to-pink-600 text-white px-3.5 py-2.5 shadow-sm flex items-center justify-between gap-2 active:scale-[0.98] transition-all"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                    <Gamepad2 className="w-5 h-5 text-amber-200" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-black">ミニゲーム：ぴあのポン！</div>
+                    <div className="text-[10px] text-indigo-100">
+                      落ちてくるおんぷ玉を鍵盤ではねかえそう
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-[10px] font-bold text-amber-200">
+                    🏆 {farm.state.bounceHighScore.toLocaleString()}
+                  </div>
+                  <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full bg-white text-indigo-700 text-[10px] font-black">
+                    あそぶ ▶
+                  </span>
+                </div>
+              </button>
 
               <MetronomePanel
                 isNight={isNight}
@@ -294,6 +326,17 @@ export default function App() {
           onConnectWebMidi={farm.connectViaWebMidi}
           onDisconnect={farm.disconnectBluetooth}
           onClose={() => setBleModalOpen(false)}
+        />
+      )}
+
+      {/* Piano Bounce Mini-Game Modal */}
+      {bounceGameOpen && (
+        <PianoBounceGame
+          bleConnected={farm.bleConnected}
+          highScore={farm.state.bounceHighScore}
+          subscribeNoteOn={farm.subscribeNoteOn}
+          onFinishScore={farm.recordBounceHighScore}
+          onClose={() => setBounceGameOpen(false)}
         />
       )}
 

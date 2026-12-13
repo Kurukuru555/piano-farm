@@ -82,6 +82,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     unlockedDestinations: ['japan'],
     currentDestination: 'japan',
     scores: [],
+    bounceHighScore: 0,
   };
 }
 
@@ -121,6 +122,7 @@ export function loadGameState(): GameState {
           : ['japan'],
       currentDestination: parsed.currentDestination || 'japan',
       scores: Array.isArray(parsed.scores) ? parsed.scores : [],
+      bounceHighScore: typeof parsed.bounceHighScore === 'number' ? parsed.bounceHighScore : 0,
     };
   } catch {
     return createInitialState();

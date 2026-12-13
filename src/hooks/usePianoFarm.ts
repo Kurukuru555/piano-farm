@@ -90,6 +90,14 @@ export function usePianoFarm() {
   const noteWindowRef = useRef<NoteRecord[]>([]);
   const pedalEventsRef = useRef<PedalRecord[]>([]);
   const activeNotesRef = useRef<Map<number, NoteRecord>>(new Map());
+  const liveNoteListenersRef = useRef<Set<(note: number, velocity: number) => void>>(new Set());
+
+  const subscribeNoteOn = useCallback((listener: (note: number, velocity: number) => void) => {
+    liveNoteListenersRef.current.add(listener);
+    return () => {
+      liveNoteListenersRef.current.delete(listener);
+    };
+  }, []);
   const [damperPressed, setDamperPressed] = useState(false);
   const [isSpamming, setIsSpamming] = useState(false);
   const [lastNoteInfo, setLastNoteInfo] = useState<{ note: number; velocity: number } | null>(
@@ -382,6 +390,14 @@ export function usePianoFarm() {
             activeNotesRef.current.delete(ev.note);
           }
         } else if (ev.type === 'noteOn') {
+          for (const listener of liveNoteListenersRef.current) {
+            try {
+              listener(ev.note, ev.velocity);
+            } catch {
+              // ignore
+            }
+          }
+
           if (metronomeRunningRef.current && metronomeEngineRef.current) {
             const hitPerf = performance.now();
             // Deduplicate simultaneous chord notes within 35ms as one rhythmic onset
@@ -1497,6 +1513,25 @@ export function usePianoFarm() {
     [showToast]
   );
 
+  const recordBounceHighScore = useCallback(
+    (score: number) => {
+      if (score <= 0) return;
+      let isNewRecord = false;
+      setState((prev) => {
+        if (score > prev.bounceHighScore) {
+          isNewRecord = true;
+          return { ...prev, bounceHighScore: score };
+        }
+        return prev;
+      });
+      if (isNewRecord) {
+        playSfx('levelUp');
+        showToast(`🏆 ぴあのポン！新記録 ${score.toLocaleString()}点！`);
+      }
+    },
+    [showToast]
+  );
+
   const travelToDestination = useCallback(
     (destId: DestinationId) => {
       const dest = DESTINATION_MAP[destId];
@@ -1628,5 +1663,7 @@ export function usePianoFarm() {
     addDebugMascotExp,
     addDebugCoins,
     travelToDestination,
+    subscribeNoteOn,
+    recordBounceHighScore,
   };
 }

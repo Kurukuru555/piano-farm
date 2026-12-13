@@ -9,6 +9,8 @@ import {
   Moon,
   Sun,
   Sunset,
+  Volume2,
+  VolumeX,
   Loader2,
 } from 'lucide-react';
 import { TimePowerInfo } from '../lib/timeCurve';
@@ -27,6 +29,8 @@ interface HeaderProps {
   wakeLockActive: boolean;
   wakeLockSupported: boolean;
   onToggleWakeLock: () => void;
+  sfxEnabled: boolean;
+  onToggleSfx: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -43,6 +47,8 @@ export const Header: React.FC<HeaderProps> = ({
   wakeLockActive,
   wakeLockSupported,
   onToggleWakeLock,
+  sfxEnabled,
+  onToggleSfx,
 }) => {
   const isNight = timePower.isSleepTime;
 
@@ -163,6 +169,26 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleSfx}
+              title="操作時の効果音（SE）をON/OFFします"
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                sfxEnabled
+                  ? 'bg-sky-100 text-sky-800 border border-sky-300'
+                  : isNight
+                    ? 'bg-slate-800 text-slate-400'
+                    : 'bg-stone-200/80 text-stone-500'
+              }`}
+            >
+              {sfxEnabled ? (
+                <Volume2 className="w-3 h-3 text-sky-600" />
+              ) : (
+                <VolumeX className="w-3 h-3" />
+              )}
+              <span>効果音</span>
+            </button>
+
             {wakeLockSupported && (
               <button
                 type="button"
@@ -183,7 +209,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ) : (
                   <LightbulbOff className="w-3 h-3" />
                 )}
-                <span>画面点灯 {wakeLockEnabled ? 'ON' : 'OFF'}</span>
+                <span>点灯</span>
               </button>
             )}
 

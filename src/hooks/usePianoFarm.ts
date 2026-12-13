@@ -40,6 +40,7 @@ import {
   getExpMultiplierForQuality,
   getMascotProgress,
 } from '../lib/mascot';
+import { playSfx } from '../lib/sfx';
 import { MidiPlaybackEngine, PlaybackToneId } from '../lib/midiRecorder';
 import {
   buildMetronomeSessionResult,
@@ -586,10 +587,13 @@ export function usePianoFarm() {
       });
 
       if (levelUpMsg) {
+        playSfx('levelUp');
         showToast(levelUpMsg);
       } else if (premiumUpgradeMsg) {
+        playSfx('harvestPremium');
         showToast(premiumUpgradeMsg);
       } else if (recoveredNow) {
+        playSfx('drink');
         showToast('💧 100打鍵達成！畑が元気を取り戻しました！');
       } else if (dailyBonusGranted) {
         showToast('🌟 本日の初練習ボーナス！ピノまるに +300 EXP！');
@@ -940,6 +944,7 @@ export function usePianoFarm() {
           },
         };
       });
+      playSfx('plant');
       showToast(`🌱 ${CROP_MAP[cropId].name}のタネを植えました！`);
     },
     [showToast]
@@ -1007,6 +1012,7 @@ export function usePianoFarm() {
       });
 
       const premLabel = premiumInfo.tier > 0 ? `【${premiumInfo.label}】` : '';
+      playSfx(premiumInfo.tier > 0 ? 'harvestPremium' : 'harvest');
       showToast(
         `🎉 ${premLabel}【${QUALITY_MAP[finalRank].label}】${crop.name}を収穫しました！`
       );
@@ -1064,6 +1070,7 @@ export function usePianoFarm() {
           nutritionDrinksOwned: prev.nutritionDrinksOwned - 1,
         };
       });
+      playSfx('drink');
       showToast('⚡ 栄養ドリンクをあげました！収穫まで成長1.5倍！');
     },
     [state.nutritionDrinksOwned, showToast]
@@ -1085,6 +1092,7 @@ export function usePianoFarm() {
         coins: prev.coins + price,
         basket: prev.basket.filter((b) => b.id !== itemId),
       }));
+      playSfx('coin');
       showToast(
         `💰 ${CROP_MAP[item.cropId].name}を ${price.toLocaleString()}G で売却！${isBooming ? '（高騰ボーナス！）' : ''}`
       );
@@ -1110,6 +1118,7 @@ export function usePianoFarm() {
       coins: prev.coins + total,
       basket: [],
     }));
+    playSfx('coin');
     showToast(`💰 ${count}品をまとめて ${total.toLocaleString()}G で売却しました！`);
   }, [state.basket, boomingCrops, worldBonuses.sellMult, showToast]);
 
@@ -1132,6 +1141,7 @@ export function usePianoFarm() {
           },
         };
       });
+      playSfx('coin');
       showToast(`🌱 ${crop.name}のタネを${quantity}個購入しました！`);
     },
     [state.coins, showToast]
@@ -1158,6 +1168,7 @@ export function usePianoFarm() {
         unlockedPlots: prev.unlockedPlots + 1,
       };
     });
+    playSfx('levelUp');
     showToast(`🏡 畑の区画が広がりました！（${state.unlockedPlots + 1}マス）`);
   }, [nextPlotPrice, state.coins, state.unlockedPlots, showToast]);
 
@@ -1181,6 +1192,7 @@ export function usePianoFarm() {
           recoveryKeystrokes: 0,
         };
       });
+      playSfx('drink');
       showToast(`🛡️ ${item.name}を設置しました！`);
     },
     [state.coins, state.protectionUntil, showToast]
@@ -1200,6 +1212,7 @@ export function usePianoFarm() {
         nutritionDrinksOwned: prev.nutritionDrinksOwned + 1,
       };
     });
+    playSfx('coin');
     showToast('⚡ 栄養ドリンクを購入しました！畑タブから野菜に使えます');
   }, [state.coins, showToast]);
 
@@ -1401,11 +1414,13 @@ export function usePianoFarm() {
       const alreadyUnlocked = state.unlockedDestinations.includes(destId);
       if (alreadyUnlocked) {
         setState((prev) => ({ ...prev, currentDestination: destId }));
+        playSfx('tap');
         showToast(`${dest.flag} ${dest.name}へお出かけしました！`);
         return;
       }
 
       if (state.coins < dest.cost) {
+        playSfx('error');
         showToast('コインが足りません！');
         return;
       }
@@ -1423,6 +1438,7 @@ export function usePianoFarm() {
         };
       });
 
+      playSfx('travel');
       showToast(
         `✈️ ${dest.flag} ${dest.name}を開拓！${dest.souvenirEmoji}「${dest.souvenirName}」(${dest.bonusLabel}) を獲得！`
       );

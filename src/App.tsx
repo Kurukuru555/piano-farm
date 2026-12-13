@@ -14,6 +14,7 @@ import { SkyBackdrop } from './components/SkyBackdrop';
 import { WorldTab } from './components/WorldTab';
 import { usePianoFarm } from './hooks/usePianoFarm';
 import { useWakeLock } from './hooks/useWakeLock';
+import { isSfxEnabled, playSfx, setSfxEnabled } from './lib/sfx';
 import { CropId, TabId } from './types/game';
 
 const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -28,6 +29,14 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('farm');
   const [seedModalPlot, setSeedModalPlot] = useState<number | null>(null);
   const [bleModalOpen, setBleModalOpen] = useState(false);
+  const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
+
+  const handleToggleSfx = () => {
+    const next = !sfxOn;
+    setSfxEnabled(next);
+    setSfxOn(next);
+    if (next) playSfx('tap');
+  };
 
   const farm = usePianoFarm();
   const wakeLock = useWakeLock(true);
@@ -68,6 +77,8 @@ export default function App() {
           wakeLockActive={wakeLock.isActive}
           wakeLockSupported={wakeLock.isSupported}
           onToggleWakeLock={wakeLock.toggle}
+          sfxEnabled={sfxOn}
+          onToggleSfx={handleToggleSfx}
         />
 
         {/* Toast Notification */}
@@ -229,7 +240,10 @@ export default function App() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setActiveTab(tab.id)}
+                    onClick={() => {
+                      if (activeTab !== tab.id) playSfx('tap');
+                      setActiveTab(tab.id);
+                    }}
                     className={`relative flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-extrabold transition-all ${
                       active
                         ? 'bg-emerald-500 text-white shadow-xs'

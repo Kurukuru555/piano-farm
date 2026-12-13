@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { DESTINATION_MAP } from '../data/worldMap';
 import { getMascotSpeech, MascotProgressInfo } from '../lib/mascot';
+import { playSfx } from '../lib/sfx';
 import { DestinationId, HealthStatus, QualityRank, SkyPhase } from '../types/game';
 import { MascotArt, MascotMood } from './MascotArt';
 
@@ -29,6 +30,7 @@ export const MascotCard: React.FC<MascotCardProps> = ({
   const dest = DESTINATION_MAP[currentDestination];
 
   const handleTapMascot = () => {
+    playSfx('pet');
     setTapCount((c) => c + 1);
     setJustTapped(true);
     window.setTimeout(() => setJustTapped(false), 2600);

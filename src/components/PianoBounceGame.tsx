@@ -120,7 +120,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [maxCombo, setMaxCombo] = useState(0);
   const [bouncedCount, setBouncedCount] = useState(0);
   const [lives, setLives] = useState(3);
-  const [litKeys, setLitKeys] = useState<Record<number, 'hit' | 'press'>>({});
+  const [litKeys, setLitKeys] = useState<Record<number, 'hit' | 'miss' | 'press'>>({});
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ballsRef = useRef<Ball[]>([]);
@@ -128,6 +128,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const textsRef = useRef<FloatingText[]>([]);
   const nextBallIdRef = useRef(1);
   const lastSpawnMsRef = useRef(0);
+  const lastMissMsRef = useRef(0);
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const maxComboRef = useRef(0);
@@ -140,7 +141,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   phaseRef.current = phase;
   difficultyRef.current = difficulty;
 
-  const flashKey = useCallback((midi: number, kind: 'hit' | 'press') => {
+  const flashKey = useCallback((midi: number, kind: 'hit' | 'miss' | 'press') => {
     setLitKeys((prev) => ({ ...prev, [midi]: kind }));
     window.setTimeout(() => {
       setLitKeys((prev) => {
@@ -148,7 +149,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         delete next[midi];
         return next;
       });
-    }, 180);
+    }, 220);
   }, []);
 
   const finishGame = useCallback(() => {
@@ -218,7 +219,31 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
       const target = candidates[0];
       if (!target) {
-        flashKey(mapped, 'press');
+        // Mistouch is NG! Reset combo and lose 1 life (with 200ms debounce so a single stray press doesn't double-drain)
+        flashKey(mapped, 'miss');
+        const nowPerf = performance.now();
+        if (nowPerf - lastMissMsRef.current > 200) {
+          lastMissMsRef.current = nowPerf;
+          comboRef.current = 0;
+          livesRef.current -= 1;
+          setCombo(0);
+          setLives(Math.max(0, livesRef.current));
+          playSfx('error');
+
+          const keyDef = KEY_BY_MIDI.get(mapped);
+          const kx = (keyDef ? keyDef.xRatio : 0.5) * CANVAS_W;
+          textsRef.current.push({
+            x: kx,
+            y: HIT_LINE_Y - 12,
+            text: 'NG! ミスタッチ',
+            color: '#fb7185',
+            life: 1,
+          });
+
+          if (livesRef.current <= 0) {
+            finishGame();
+          }
+        }
         return;
       }
 
@@ -271,7 +296,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
       playSfx(isPerfect ? 'coin' : 'plant');
     },
-    [flashKey, mapIncomingNoteToBoard]
+    [finishGame, flashKey, mapIncomingNoteToBoard]
   );
 
   // Subscribe to real-time PX-S1100 / BLE-MIDI / Python Bridge notes
@@ -564,7 +589,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               </div>
               <p className="text-xs text-slate-200 max-w-xs leading-relaxed">
                 玉が緑のラインに来たら、同じ音の鍵盤を弾いてね！
-                弾いた打鍵はそのまま農園の成長にもつながるよ🎹✨
+                ちがう鍵盤や早押し（ミスタッチ）はNGでライフが減るよ🎹✨
               </p>
 
               <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
@@ -663,9 +688,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   className={`h-full rounded-b-xl flex flex-col items-center justify-end pb-2 transition-all font-black text-xs border-b-4 ${
                     state === 'hit'
                       ? 'bg-emerald-300 border-emerald-500 text-emerald-950 scale-[0.97]'
-                      : state === 'press'
-                        ? 'bg-amber-200 border-amber-400 text-amber-950 scale-[0.98]'
-                        : 'bg-white border-stone-300 text-stone-700 active:bg-amber-100'
+                      : state === 'miss'
+                        ? 'bg-rose-400 border-rose-600 text-white scale-[0.97]'
+                        : state === 'press'
+                          ? 'bg-amber-200 border-amber-400 text-amber-950 scale-[0.98]'
+                          : 'bg-white border-stone-300 text-stone-700 active:bg-amber-100'
                   }`}
                 >
                   <span
@@ -695,9 +722,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 className={`absolute top-1 h-[56%] rounded-b-lg border border-stone-700 z-10 flex items-end justify-center pb-1 text-[9px] font-black transition-all ${
                   state === 'hit'
                     ? 'bg-emerald-500 text-white scale-95'
-                    : state === 'press'
-                      ? 'bg-amber-500 text-stone-950'
-                      : 'bg-stone-900 text-stone-300 active:bg-stone-700'
+                    : state === 'miss'
+                      ? 'bg-rose-500 text-white scale-95'
+                      : state === 'press'
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'bg-stone-900 text-stone-300 active:bg-stone-700'
                 }`}
               >
                 {showLabel ? bk.solfege : ''}

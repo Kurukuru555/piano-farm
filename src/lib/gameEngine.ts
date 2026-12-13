@@ -1,0 +1,215 @@
+import {
+  CROP_MAP,
+  CROPS,
+  MAX_PLOTS,
+  QUALITY_MAP,
+  QUALITY_ORDER,
+} from '../data/catalog';
+import {
+  CropId,
+  EncyclopediaEntry,
+  GameState,
+  HealthStatus,
+  PlotState,
+  QualityRank,
+} from '../types/game';
+
+export const STORAGE_KEY = 'piano-farm-pxs1100-state-v1';
+
+export function getLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = (date.getMonth() + 1).toString().padStart(2, '0');
+  const d = date.getDate().toString().padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function createInitialState(nowMs = Date.now()): GameState {
+  const seeds = CROPS.reduce(
+    (acc, crop) => {
+      acc[crop.id] = 0;
+      return acc;
+    },
+    {} as Record<CropId, number>
+  );
+  seeds.radish = 2;
+  seeds.komatsuna = 1;
+
+  const encyclopedia = CROPS.reduce(
+    (acc, crop) => {
+      acc[crop.id] = {
+        cropId: crop.id,
+        harvestCount: 0,
+        bestQuality: null,
+      };
+      return acc;
+    },
+    {} as Record<CropId, EncyclopediaEntry>
+  );
+
+  const plots: PlotState[] = Array.from({ length: MAX_PLOTS }, (_, index) => ({
+    index,
+    cropId: index === 0 ? 'radish' : null,
+    growthPoints: 0,
+    hasCompost: false,
+    hasNutritionDrink: false,
+    witherPenalty: false,
+    plantedAt: index === 0 ? nowMs : null,
+  }));
+
+  return {
+    coins: 150,
+    unlockedPlots: 2,
+    plots,
+    seeds,
+    basket: [],
+    nutritionDrinksOwned: 0,
+    protectionUntil: null,
+    protectionLabel: null,
+    lastPracticedAt: nowMs,
+    recoveryKeystrokes: 0,
+    streakDays: 0,
+    lastStreakDate: null,
+    totalKeystrokes: 0,
+    dailyLogs: {},
+    encyclopedia,
+    recordings: [],
+    rhythmHistory: [],
+    mascotExp: 0,
+    lastDailyBonusDate: null,
+  };
+}
+
+export function loadGameState(): GameState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const base = createInitialState();
+    return {
+      ...base,
+      ...parsed,
+      seeds: { ...base.seeds, ...(parsed.seeds || {}) },
+      encyclopedia: { ...base.encyclopedia, ...(parsed.encyclopedia || {}) },
+      plots:
+        parsed.plots && parsed.plots.length === MAX_PLOTS
+          ? parsed.plots
+          : base.plots,
+      dailyLogs: parsed.dailyLogs || {},
+      basket: Array.isArray(parsed.basket) ? parsed.basket : [],
+      recordings: Array.isArray(parsed.recordings) ? parsed.recordings : [],
+      rhythmHistory: Array.isArray(parsed.rhythmHistory) ? parsed.rhythmHistory : [],
+      mascotExp: typeof parsed.mascotExp === 'number' ? parsed.mascotExp : 0,
+      lastDailyBonusDate: parsed.lastDailyBonusDate ?? null,
+    };
+  } catch {
+    return createInitialState();
+  }
+}
+
+export function saveGameState(state: GameState): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Computes farm health status based on hours elapsed since lastPracticedAt.
+ * If protectionUntil is in the future, the farm stays healthy.
+ */
+export function getFarmHealthStatus(
+  lastPracticedAt: number,
+  protectionUntil: number | null,
+  nowMs: number
+): { status: HealthStatus; hoursElapsed: number; isProtected: boolean } {
+  if (protectionUntil && nowMs < protectionUntil) {
+    return { status: 'healthy', hoursElapsed: 0, isProtected: true };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - lastPracticedAt);
+  const hoursElapsed = elapsedMs / (1000 * 60 * 60);
+
+  if (hoursElapsed > 72) {
+    return { status: 'withered', hoursElapsed, isProtected: false };
+  }
+  if (hoursElapsed >= 48) {
+    return { status: 'wilted', hoursElapsed, isProtected: false };
+  }
+  if (hoursElapsed >= 24) {
+    return { status: 'dry', hoursElapsed, isProtected: false };
+  }
+  return { status: 'healthy', hoursElapsed, isProtected: false };
+}
+
+export function downgradeQualityRank(rank: QualityRank): QualityRank {
+  const idx = QUALITY_ORDER.indexOf(rank);
+  if (idx <= 0) return 'normal';
+  return QUALITY_ORDER[idx - 1];
+}
+
+export function getBetterQualityRank(
+  a: QualityRank | null,
+  b: QualityRank
+): QualityRank {
+  if (!a) return b;
+  return QUALITY_ORDER.indexOf(b) > QUALITY_ORDER.indexOf(a) ? b : a;
+}
+
+/**
+ * Deterministic daily booming crops (1 to 2 crops at x1.5 price).
+ */
+export function getDailyBoomingCrops(dateKey: string): CropId[] {
+  let hash = 2166136261;
+  for (let i = 0; i < dateKey.length; i++) {
+    hash ^= dateKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const unsigned = hash >>> 0;
+  const count = (unsigned % 2) + 1; // 1 or 2 booming crops
+  const idx1 = unsigned % CROPS.length;
+  if (count === 1) {
+    return [CROPS[idx1].id];
+  }
+  const idx2 = (idx1 + 1 + ((unsigned >>> 4) % (CROPS.length - 1))) % CROPS.length;
+  return [CROPS[idx1].id, CROPS[idx2].id];
+}
+
+export function getSellPrice(
+  cropId: CropId,
+  quality: QualityRank,
+  boomingCrops: CropId[]
+): { price: number; isBooming: boolean } {
+  const crop = CROP_MAP[cropId];
+  const qualityMult = QUALITY_MAP[quality].multiplier;
+  const isBooming = boomingCrops.includes(cropId);
+  const marketMult = isBooming ? 1.5 : 1.0;
+  return {
+    price: Math.round(crop.basePrice * qualityMult * marketMult),
+    isBooming,
+  };
+}
+
+/**
+ * Updates streak days when practicing on a given dateKey.
+ */
+export function computeUpdatedStreak(
+  currentStreak: number,
+  lastStreakDate: string | null,
+  todayKey: string,
+  nowDate: Date
+): { streakDays: number; lastStreakDate: string } {
+  if (lastStreakDate === todayKey) {
+    return { streakDays: Math.max(1, currentStreak), lastStreakDate: todayKey };
+  }
+  if (!lastStreakDate) {
+    return { streakDays: 1, lastStreakDate: todayKey };
+  }
+  const yesterday = new Date(nowDate);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayKey = getLocalDateKey(yesterday);
+  if (lastStreakDate === yesterdayKey) {
+    return { streakDays: currentStreak + 1, lastStreakDate: todayKey };
+  }
+  return { streakDays: 1, lastStreakDate: todayKey };
+}

@@ -1,0 +1,203 @@
+import React from 'react';
+import {
+  Bluetooth,
+  BluetoothConnected,
+  Coins,
+  Flame,
+  Lightbulb,
+  LightbulbOff,
+  Moon,
+  Sun,
+  Sunset,
+  Loader2,
+} from 'lucide-react';
+import { TimePowerInfo } from '../lib/timeCurve';
+
+interface HeaderProps {
+  bleConnected: boolean;
+  bleConnecting: boolean;
+  bleDeviceName: string | null;
+  onConnectBle: () => void;
+  onDisconnectBle: () => void;
+  timePower: TimePowerInfo;
+  coins: number;
+  streakDays: number;
+  isDebugTime: boolean;
+  wakeLockEnabled: boolean;
+  wakeLockActive: boolean;
+  wakeLockSupported: boolean;
+  onToggleWakeLock: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  bleConnected,
+  bleConnecting,
+  bleDeviceName,
+  onConnectBle,
+  onDisconnectBle,
+  timePower,
+  coins,
+  streakDays,
+  isDebugTime,
+  wakeLockEnabled,
+  wakeLockActive,
+  wakeLockSupported,
+  onToggleWakeLock,
+}) => {
+  const isNight = timePower.isSleepTime;
+
+  return (
+    <header className="sticky top-0 z-30 px-3 pt-2.5 pb-2">
+      <div
+        className={`rounded-2xl border shadow-sm backdrop-blur-md px-3.5 py-2.5 transition-colors ${
+          isNight
+            ? 'bg-slate-900/85 border-indigo-700/60 text-indigo-50'
+            : 'bg-amber-50/90 border-amber-200/90 text-stone-800'
+        }`}
+      >
+        {/* Top Row: App title + BLE Connect Button */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xl leading-none">🎹</span>
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold tracking-tight truncate">
+                ぴあの農園
+              </h1>
+              <p
+                className={`text-[10px] truncate ${
+                  isNight ? 'text-indigo-300' : 'text-stone-500'
+                }`}
+              >
+                PX-S1100 BLE-MIDI
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={bleConnected ? onDisconnectBle : onConnectBle}
+            disabled={bleConnecting}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all active:scale-95 shrink-0 ${
+              bleConnected
+                ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/30'
+                : bleConnecting
+                  ? 'bg-sky-200 text-sky-800'
+                  : 'bg-sky-500 hover:bg-sky-600 text-white shadow-sm shadow-sky-500/30'
+            }`}
+          >
+            {bleConnecting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                接続中…
+              </>
+            ) : bleConnected ? (
+              <>
+                <BluetoothConnected className="w-3.5 h-3.5" />
+                <span className="max-w-[110px] truncate">
+                  {bleDeviceName || '接続済み'}
+                </span>
+              </>
+            ) : (
+              <>
+                <Bluetooth className="w-3.5 h-3.5" />
+                ピアノ接続
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Middle Row: Sun Power Multiplier & Countdown */}
+        <div
+          className={`mt-2 flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 ${
+            isNight
+              ? 'bg-indigo-950/90 border border-indigo-800/70'
+              : timePower.skyPhase === 'sunset' || timePower.skyPhase === 'dusk'
+                ? 'bg-orange-100/85 border border-orange-200'
+                : 'bg-yellow-100/80 border border-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {isNight ? (
+              <Moon className="w-4 h-4 text-amber-300 shrink-0" />
+            ) : timePower.skyPhase === 'sunset' || timePower.skyPhase === 'dusk' ? (
+              <Sunset className="w-4 h-4 text-orange-500 shrink-0" />
+            ) : (
+              <Sun className="w-4 h-4 text-amber-500 shrink-0" />
+            )}
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[11px] font-semibold opacity-80">太陽パワー</span>
+              <span
+                className={`text-base font-black tabular-nums ${
+                  isNight
+                    ? 'text-indigo-300'
+                    : timePower.multiplier >= 1.5
+                      ? 'text-amber-600'
+                      : 'text-orange-600'
+                }`}
+              >
+                ×{timePower.multiplier.toFixed(2)}倍
+              </span>
+            </div>
+          </div>
+
+          <div className="text-right">
+            <div className="text-[11px] font-bold tabular-nums leading-tight">
+              {timePower.remainingTo21Text}
+            </div>
+            <div className="text-[10px] opacity-70 tabular-nums">
+              現在 {timePower.formattedTime}
+              {isDebugTime && ' (テスト時刻)'}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom Row: Coins, Streak & Backlight Wake Lock */}
+        <div className="mt-2 flex items-center justify-between gap-1.5 text-xs font-bold">
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${
+              isNight ? 'bg-slate-800 text-amber-300' : 'bg-amber-100/90 text-amber-900'
+            }`}
+          >
+            <Coins className="w-3.5 h-3.5 text-amber-500" />
+            <span className="tabular-nums">{coins.toLocaleString()} G</span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {wakeLockSupported && (
+              <button
+                type="button"
+                onClick={onToggleWakeLock}
+                title="練習中に画面が消えないように常時点灯します"
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                  wakeLockEnabled
+                    ? wakeLockActive
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-amber-100 text-amber-800 border border-amber-300'
+                    : isNight
+                      ? 'bg-slate-800 text-slate-400'
+                      : 'bg-stone-200/80 text-stone-500'
+                }`}
+              >
+                {wakeLockEnabled ? (
+                  <Lightbulb className="w-3 h-3 text-amber-500" />
+                ) : (
+                  <LightbulbOff className="w-3 h-3" />
+                )}
+                <span>画面点灯 {wakeLockEnabled ? 'ON' : 'OFF'}</span>
+              </button>
+            )}
+
+            <div
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg ${
+                isNight ? 'bg-slate-800 text-orange-300' : 'bg-orange-100/80 text-orange-900'
+              }`}
+            >
+              <Flame className="w-3.5 h-3.5 text-orange-500" />
+              <span className="tabular-nums">{streakDays}日</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+};

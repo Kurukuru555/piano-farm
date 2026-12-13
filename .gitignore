@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.netlify/
+.env
+.env.local
+bridge/.wu_bt10_cache.json
+bridge/__pycache__/

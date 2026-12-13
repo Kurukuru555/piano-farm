@@ -1,0 +1,1406 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CROP_MAP,
+  MAX_PLOTS,
+  PLOT_EXPANSION_PRICES,
+  QUALITY_MAP,
+  SHOP_ITEMS,
+} from '../data/catalog';
+import {
+  BleMidiConnection,
+  connectBleMidi,
+  connectWebMidi,
+  connectWsBridge,
+  ConnectionProgress,
+  formatBleError,
+} from '../lib/bleMidi';
+import {
+  evaluateExpressiveness,
+  isRepeatedNoteSpam,
+  WINDOW_SIZE,
+} from '../lib/expressiveness';
+import {
+  computeUpdatedStreak,
+  createInitialState,
+  downgradeQualityRank,
+  getBetterQualityRank,
+  getDailyBoomingCrops,
+  getFarmHealthStatus,
+  getLocalDateKey,
+  getSellPrice,
+  loadGameState,
+  saveGameState,
+  STORAGE_KEY,
+} from '../lib/gameEngine';
+import { getTimePowerInfo } from '../lib/timeCurve';
+import {
+  getExpMultiplierForQuality,
+  getMascotProgress,
+} from '../lib/mascot';
+import { MidiPlaybackEngine, PlaybackToneId } from '../lib/midiRecorder';
+import {
+  buildMetronomeSessionResult,
+  evaluateRhythmHit,
+  MetronomeEngine,
+} from '../lib/metronome';
+import {
+  CropId,
+  ExpressivenessBreakdown,
+  FloatingParticle,
+  GameState,
+  MetronomeSessionResult,
+  MidiEvent,
+  NoteRecord,
+  PedalRecord,
+  PracticeRecording,
+  RecordedMidiEvent,
+  RhythmHit,
+} from '../types/game';
+
+const NOTE_SYMBOLS = ['♪', '♫', '♩', '♬'];
+const NOTE_COLORS = ['#10b981', '#f59e0b', '#ec4899', '#3b82f6', '#8b5cf6'];
+
+export function usePianoFarm() {
+  const [state, setState] = useState<GameState>(() => loadGameState());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Debug time override: minutes of day (360..1380) or null for real clock
+  const [debugMinutes, setDebugMinutes] = useState<number | null>(null);
+
+  // BLE-MIDI state
+  const [bleConnected, setBleConnected] = useState(false);
+  const [bleConnecting, setBleConnecting] = useState(false);
+  const [bleDeviceName, setBleDeviceName] = useState<string | null>(null);
+  const [bleError, setBleError] = useState<string | null>(null);
+  const [bleProgress, setBleProgress] = useState<ConnectionProgress>({
+    step: 'idle',
+    message: 'ピアノと接続する準備ができています',
+  });
+  const [midiPacketCount, setMidiPacketCount] = useState(0);
+  const bleConnectionRef = useRef<BleMidiConnection | null>(null);
+
+  // Real-time MIDI analysis refs & derived state
+  const noteWindowRef = useRef<NoteRecord[]>([]);
+  const pedalEventsRef = useRef<PedalRecord[]>([]);
+  const activeNotesRef = useRef<Map<number, NoteRecord>>(new Map());
+  const [damperPressed, setDamperPressed] = useState(false);
+  const [isSpamming, setIsSpamming] = useState(false);
+  const [lastNoteInfo, setLastNoteInfo] = useState<{ note: number; velocity: number } | null>(
+    null
+  );
+  const [expressiveness, setExpressiveness] = useState<ExpressivenessBreakdown>(() =>
+    evaluateExpressiveness([], [])
+  );
+
+  // Visual feedback
+  const [particles, setParticles] = useState<FloatingParticle[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [mascotReacting, setMascotReacting] = useState(false);
+  const mascotBounceTimerRef = useRef<number | null>(null);
+
+  // Recording & Playback state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
+  const [recordingNoteCount, setRecordingNoteCount] = useState(0);
+  const isRecordingRef = useRef(false);
+  const recordingStartPerfRef = useRef(0);
+  const recordingBleLastTsRef = useRef<number | null>(null);
+  const recordingBleClockOffsetMsRef = useRef(0);
+  const recordingLastArrivalPerfRef = useRef(0);
+  const recordingEventsRef = useRef<RecordedMidiEvent[]>([]);
+  const recordingNotesRef = useRef(0);
+
+  const playbackEngineRef = useRef<MidiPlaybackEngine | null>(null);
+  const [playingRecordingId, setPlayingRecordingId] = useState<string | null>(null);
+  const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [playbackTone, setPlaybackToneState] = useState<PlaybackToneId>('piano');
+
+  const setPlaybackTone = useCallback((tone: PlaybackToneId) => {
+    setPlaybackToneState(tone);
+    playbackEngineRef.current?.setTone(tone);
+  }, []);
+
+  if (!playbackEngineRef.current) {
+    playbackEngineRef.current = new MidiPlaybackEngine();
+  }
+
+  // Metronome & Rhythm Evaluation state
+  const metronomeEngineRef = useRef<MetronomeEngine | null>(null);
+  if (!metronomeEngineRef.current) {
+    metronomeEngineRef.current = new MetronomeEngine();
+  }
+  const [metronomeRunning, setMetronomeRunning] = useState(false);
+  const [metronomeBpm, setMetronomeBpm] = useState(90);
+  const [metronomeBeats, setMetronomeBeats] = useState(4);
+  const [metronomeSubdivision, setMetronomeSubdivision] = useState(2); // 1=quarter, 2=eighth, 4=sixteenth
+  const [metronomeCurrentBeat, setMetronomeCurrentBeat] = useState(-1);
+  const [lastRhythmHit, setLastRhythmHit] = useState<RhythmHit | null>(null);
+  const [rhythmCombo, setRhythmCombo] = useState(0);
+  const [liveRhythmCount, setLiveRhythmCount] = useState(0);
+  const [lastMetronomeResult, setLastMetronomeResult] = useState<MetronomeSessionResult | null>(
+    null
+  );
+
+  const metronomeRunningRef = useRef(false);
+  const metronomeBpmRef = useRef(90);
+  const metronomeBeatsRef = useRef(4);
+  const metronomeSubdivisionRef = useRef(2);
+  const rhythmHitsRef = useRef<RhythmHit[]>([]);
+  const rhythmComboRef = useRef(0);
+  const rhythmMaxComboRef = useRef(0);
+  const lastRhythmOnsetPerfRef = useRef(0);
+
+  metronomeBpmRef.current = metronomeBpm;
+  metronomeBeatsRef.current = metronomeBeats;
+  metronomeSubdivisionRef.current = metronomeSubdivision;
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const id = window.setInterval(() => {
+      setRecordingElapsedMs(Math.round(performance.now() - recordingStartPerfRef.current));
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [isRecording]);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 3200);
+  }, []);
+
+  // Persist state to localStorage
+  useEffect(() => {
+    saveGameState(state);
+  }, [state]);
+
+  // Real-time clock tick every 5 seconds
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Effective Date considering debug time slider
+  const effectiveDate = useMemo(() => {
+    const d = new Date(nowMs);
+    if (debugMinutes !== null) {
+      const h = Math.floor(debugMinutes / 60) % 24;
+      const m = debugMinutes % 60;
+      d.setHours(h, m, 0, 0);
+    }
+    return d;
+  }, [nowMs, debugMinutes]);
+
+  const timePower = useMemo(() => getTimePowerInfo(effectiveDate), [effectiveDate]);
+  const todayKey = useMemo(() => getLocalDateKey(effectiveDate), [effectiveDate]);
+  const boomingCrops = useMemo(() => getDailyBoomingCrops(todayKey), [todayKey]);
+
+  const farmHealth = useMemo(
+    () => getFarmHealthStatus(state.lastPracticedAt, state.protectionUntil, nowMs),
+    [state.lastPracticedAt, state.protectionUntil, nowMs]
+  );
+
+  const mascotProgress = useMemo(
+    () => getMascotProgress(state.mascotExp),
+    [state.mascotExp]
+  );
+
+  // Apply wilt quality penalty automatically when farm enters wilted state
+  useEffect(() => {
+    if (farmHealth.status === 'wilted') {
+      setState((prev) => {
+        const needsUpdate = prev.plots.some((p) => p.cropId && !p.witherPenalty);
+        if (!needsUpdate) return prev;
+        return {
+          ...prev,
+          plots: prev.plots.map((p) =>
+            p.cropId ? { ...p, witherPenalty: true } : p
+          ),
+        };
+      });
+    }
+  }, [farmHealth.status]);
+
+  // Spawn note & droplet particles
+  const spawnParticles = useCallback((count = 1, sleeping = false) => {
+    const created: FloatingParticle[] = [];
+    for (let i = 0; i < count; i++) {
+      const baseId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      if (sleeping) {
+        created.push({
+          id: `${baseId}-z`,
+          kind: 'zzz',
+          x: 20 + Math.random() * 60,
+          label: 'Zzz',
+        });
+      } else {
+        created.push({
+          id: `${baseId}-n`,
+          kind: 'note',
+          x: 14 + Math.random() * 72,
+          label: NOTE_SYMBOLS[Math.floor(Math.random() * NOTE_SYMBOLS.length)],
+          color: NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)],
+        });
+        created.push({
+          id: `${baseId}-d`,
+          kind: 'droplet',
+          x: 14 + Math.random() * 72,
+        });
+      }
+    }
+    setParticles((prev) => [...prev.slice(-24), ...created]);
+    window.setTimeout(() => {
+      const ids = new Set(created.map((p) => p.id));
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)));
+    }, 1150);
+  }, []);
+
+  // Refs to keep latest timePower/date inside BLE callback without re-subscribing
+  const timePowerRef = useRef(timePower);
+  timePowerRef.current = timePower;
+  const effectiveDateRef = useRef(effectiveDate);
+  effectiveDateRef.current = effectiveDate;
+
+  // Core MIDI event processor (used by BLE-MIDI and Debug tools)
+  const processMidiEvents = useCallback(
+    (events: MidiEvent[], options?: { suppressParticles?: boolean }) => {
+      if (events.length === 0) return;
+
+      let noteOnCount = 0;
+      let latestNote: { note: number; velocity: number } | null = null;
+      let totalGrowthFactor = 0;
+      let spamDetected = false;
+
+      const batchPerfNow = performance.now();
+
+      for (const ev of events) {
+        if (isRecordingRef.current) {
+          let offsetMs: number;
+          const wallOffsetMs = Math.max(0, batchPerfNow - recordingStartPerfRef.current);
+
+          // Use PX-S1100 13-bit BLE-MIDI hardware timestamp when available to remove Bluetooth jitter
+          if (ev.bleTimestamp > 0) {
+            if (
+              recordingBleLastTsRef.current === null ||
+              batchPerfNow - recordingLastArrivalPerfRef.current > 2500
+            ) {
+              // Anchor BLE clock on first event or after a long pause (>2.5s)
+              recordingBleLastTsRef.current = ev.bleTimestamp;
+              recordingBleClockOffsetMsRef.current = wallOffsetMs;
+              offsetMs = wallOffsetMs;
+            } else {
+              // 13-bit timestamp wraps every 8192ms
+              let deltaBle = ev.bleTimestamp - recordingBleLastTsRef.current;
+              if (deltaBle < -4096) deltaBle += 8192;
+              if (deltaBle > 4096) deltaBle -= 8192;
+              deltaBle = Math.max(0, deltaBle);
+
+              const nextBleOffset = recordingBleClockOffsetMsRef.current + deltaBle;
+              // Gently re-sync if hardware clock drifts >120ms from wall clock
+              offsetMs =
+                Math.abs(nextBleOffset - wallOffsetMs) > 120
+                  ? wallOffsetMs
+                  : nextBleOffset;
+
+              recordingBleLastTsRef.current = ev.bleTimestamp;
+              recordingBleClockOffsetMsRef.current = offsetMs;
+            }
+            recordingLastArrivalPerfRef.current = batchPerfNow;
+          } else {
+            offsetMs = wallOffsetMs;
+          }
+
+          if (ev.type === 'noteOn') {
+            recordingEventsRef.current.push({
+              offsetMs: Math.round(offsetMs),
+              type: 'noteOn',
+              note: ev.note,
+              velocity: ev.velocity,
+            });
+            recordingNotesRef.current += 1;
+          } else if (ev.type === 'noteOff') {
+            recordingEventsRef.current.push({
+              offsetMs: Math.round(offsetMs),
+              type: 'noteOff',
+              note: ev.note,
+            });
+          } else if (ev.type === 'damper') {
+            recordingEventsRef.current.push({
+              offsetMs: Math.round(offsetMs),
+              type: 'damper',
+              value: ev.value,
+              pressed: ev.pressed,
+            });
+          }
+        }
+
+        if (ev.type === 'damper') {
+          setDamperPressed(ev.pressed);
+          pedalEventsRef.current.push({
+            value: ev.value,
+            pressed: ev.pressed,
+            timestamp: ev.timestamp,
+          });
+          if (pedalEventsRef.current.length > 200) {
+            pedalEventsRef.current = pedalEventsRef.current.slice(-200);
+          }
+        } else if (ev.type === 'noteOff') {
+          const active = activeNotesRef.current.get(ev.note);
+          if (active) {
+            active.releasedAt = ev.timestamp;
+            activeNotesRef.current.delete(ev.note);
+          }
+        } else if (ev.type === 'noteOn') {
+          if (metronomeRunningRef.current && metronomeEngineRef.current) {
+            const hitPerf = performance.now();
+            // Deduplicate simultaneous chord notes within 35ms as one rhythmic onset
+            if (hitPerf - lastRhythmOnsetPerfRef.current > 35) {
+              lastRhythmOnsetPerfRef.current = hitPerf;
+              const hit = evaluateRhythmHit(
+                hitPerf,
+                metronomeEngineRef.current.getGridOriginPerfMs(),
+                metronomeBpmRef.current,
+                metronomeSubdivisionRef.current
+              );
+              rhythmHitsRef.current.push(hit);
+              if (hit.judgment === 'perfect' || hit.judgment === 'good') {
+                rhythmComboRef.current += 1;
+                if (rhythmComboRef.current > rhythmMaxComboRef.current) {
+                  rhythmMaxComboRef.current = rhythmComboRef.current;
+                }
+              } else {
+                rhythmComboRef.current = 0;
+              }
+              setLastRhythmHit(hit);
+              setRhythmCombo(rhythmComboRef.current);
+              setLiveRhythmCount(rhythmHitsRef.current.length);
+            }
+          }
+
+          const hadOverlap = activeNotesRef.current.size > 0;
+          const record: NoteRecord = {
+            note: ev.note,
+            velocity: ev.velocity,
+            timestamp: ev.timestamp,
+            hadOverlap,
+          };
+          activeNotesRef.current.set(ev.note, record);
+          noteWindowRef.current.push(record);
+          if (noteWindowRef.current.length > WINDOW_SIZE) {
+            noteWindowRef.current = noteWindowRef.current.slice(-WINDOW_SIZE);
+          }
+
+          const isSpam = isRepeatedNoteSpam(noteWindowRef.current);
+          if (isSpam) spamDetected = true;
+          const antiCheatMult = isSpam ? 0.1 : 1.0;
+
+          totalGrowthFactor += timePowerRef.current.multiplier * antiCheatMult;
+          noteOnCount++;
+          latestNote = { note: ev.note, velocity: ev.velocity };
+        }
+      }
+
+      const breakdown = evaluateExpressiveness(
+        noteWindowRef.current,
+        pedalEventsRef.current
+      );
+      setExpressiveness(breakdown);
+
+      if (isRecordingRef.current) {
+        setRecordingNoteCount(recordingNotesRef.current);
+      }
+
+      if (noteOnCount === 0) return;
+
+      setIsSpamming(spamDetected);
+      if (latestNote) setLastNoteInfo(latestNote);
+
+      if (!options?.suppressParticles) {
+        spawnParticles(Math.min(3, noteOnCount), timePowerRef.current.isSleepTime);
+      }
+
+      // Trigger cute mascot bounce on play
+      setMascotReacting(true);
+      if (mascotBounceTimerRef.current) {
+        window.clearTimeout(mascotBounceTimerRef.current);
+      }
+      mascotBounceTimerRef.current = window.setTimeout(() => {
+        setMascotReacting(false);
+      }, 220);
+
+      const currentNow = Date.now();
+      const dateObj = effectiveDateRef.current;
+      const dateKey = getLocalDateKey(dateObj);
+
+      let recoveredNow = false;
+      let dailyBonusGranted = false;
+      let levelUpMsg: string | null = null;
+
+      const qualityExpMult = getExpMultiplierForQuality(breakdown.rank);
+      const baseNoteExp = Math.max(
+        1,
+        Math.round(noteOnCount * qualityExpMult * (spamDetected ? 0.1 : 1.0))
+      );
+
+      setState((prev) => {
+        const health = getFarmHealthStatus(
+          prev.lastPracticedAt,
+          prev.protectionUntil,
+          currentNow
+        );
+
+        let nextLastPracticedAt = prev.lastPracticedAt;
+        let nextRecovery = prev.recoveryKeystrokes;
+        let canGrow = true;
+
+        if (health.status === 'withered') {
+          canGrow = false;
+        } else if (health.status === 'dry' || health.status === 'wilted') {
+          if (health.status === 'wilted') {
+            canGrow = false; // Growth stopped while wilted until recovered
+          }
+          nextRecovery = prev.recoveryKeystrokes + noteOnCount;
+          if (nextRecovery >= 100) {
+            nextRecovery = 0;
+            nextLastPracticedAt = currentNow;
+            recoveredNow = true;
+          }
+        } else {
+          // healthy
+          nextLastPracticedAt = currentNow;
+          nextRecovery = 0;
+        }
+
+        let totalPointsApplied = 0;
+        const nextPlots = prev.plots.map((plot, idx) => {
+          if (idx >= prev.unlockedPlots || !plot.cropId) return plot;
+          const crop = CROP_MAP[plot.cropId];
+          if (!canGrow || totalGrowthFactor <= 0) return plot;
+          if (plot.growthPoints >= crop.requiredPoints) return plot;
+
+          const compostMult = plot.hasCompost ? 1.1 : 1.0;
+          const drinkMult = plot.hasNutritionDrink ? 1.5 : 1.0;
+          const gained = totalGrowthFactor * compostMult * drinkMult;
+          const nextPts = Math.min(crop.requiredPoints, plot.growthPoints + gained);
+          totalPointsApplied += nextPts - plot.growthPoints;
+
+          return {
+            ...plot,
+            growthPoints: nextPts,
+          };
+        });
+
+        const streakInfo = computeUpdatedStreak(
+          prev.streakDays,
+          prev.lastStreakDate,
+          dateKey,
+          dateObj
+        );
+
+        const prevLog = prev.dailyLogs[dateKey] || {
+          date: dateKey,
+          keystrokes: 0,
+          pointsEarned: 0,
+          bestExpressiveness: 0,
+        };
+
+        const prevMascot = getMascotProgress(prev.mascotExp);
+        const isFirstToday = prev.lastDailyBonusDate !== dateKey;
+        const dailyBonus = isFirstToday ? 300 : 0;
+        if (isFirstToday) dailyBonusGranted = true;
+        const nextMascotExp = prev.mascotExp + baseNoteExp + dailyBonus;
+        const nextMascot = getMascotProgress(nextMascotExp);
+        if (nextMascot.stage.stage > prevMascot.stage.stage) {
+          levelUpMsg = `✨ ピノまるが進化！「${nextMascot.stage.name}」(Lv.${nextMascot.level}) になったよ！`;
+        } else if (nextMascot.level > prevMascot.level) {
+          levelUpMsg = `🎉 ピノまるが Lv.${nextMascot.level} にレベルアップ！`;
+        }
+
+        return {
+          ...prev,
+          plots: nextPlots,
+          lastPracticedAt: nextLastPracticedAt,
+          recoveryKeystrokes: nextRecovery,
+          streakDays: streakInfo.streakDays,
+          lastStreakDate: streakInfo.lastStreakDate,
+          totalKeystrokes: prev.totalKeystrokes + noteOnCount,
+          mascotExp: nextMascotExp,
+          lastDailyBonusDate: isFirstToday ? dateKey : prev.lastDailyBonusDate,
+          dailyLogs: {
+            ...prev.dailyLogs,
+            [dateKey]: {
+              date: dateKey,
+              keystrokes: prevLog.keystrokes + noteOnCount,
+              pointsEarned: prevLog.pointsEarned + totalPointsApplied,
+              bestExpressiveness: Math.max(prevLog.bestExpressiveness, breakdown.total),
+            },
+          },
+        };
+      });
+
+      if (levelUpMsg) {
+        showToast(levelUpMsg);
+      } else if (recoveredNow) {
+        showToast('💧 100打鍵達成！畑が元気を取り戻しました！');
+      } else if (dailyBonusGranted) {
+        showToast('🌟 本日の初練習ボーナス！ピノまるに +300 EXP！');
+      }
+    },
+    [showToast, spawnParticles]
+  );
+
+  // BLE-MIDI connect / disconnect
+  const connectBluetooth = useCallback(
+    async (options?: { acceptAllDevices?: boolean }) => {
+      setBleError(null);
+      setBleConnecting(true);
+      try {
+        bleConnectionRef.current?.disconnect();
+        const conn = await connectBleMidi(
+          (events) => {
+            setMidiPacketCount((c) => c + events.length);
+            processMidiEvents(events);
+          },
+          () => {
+            setBleConnected(false);
+            setBleDeviceName(null);
+            bleConnectionRef.current = null;
+            setBleProgress({
+              step: 'idle',
+              message: '接続が切れました。再接続してください。',
+            });
+            showToast('Bluetooth MIDIの接続が切れました');
+          },
+          {
+            acceptAllDevices: options?.acceptAllDevices,
+            onProgress: (p) => setBleProgress(p),
+          }
+        );
+        bleConnectionRef.current = conn;
+        setBleConnected(true);
+        setBleDeviceName(conn.deviceName);
+        showToast(`🎹 ${conn.deviceName} に接続しました！`);
+      } catch (err) {
+        const msg = formatBleError(err);
+        setBleError(msg);
+        setBleProgress({ step: 'error', message: msg });
+        showToast(msg);
+      } finally {
+        setBleConnecting(false);
+      }
+    },
+    [processMidiEvents, showToast]
+  );
+
+  const connectViaWebMidi = useCallback(async () => {
+    setBleError(null);
+    setBleConnecting(true);
+    try {
+      bleConnectionRef.current?.disconnect();
+      const conn = await connectWebMidi(
+        (events) => {
+          setMidiPacketCount((c) => c + events.length);
+          processMidiEvents(events);
+        },
+        (p) => setBleProgress(p)
+      );
+      bleConnectionRef.current = conn;
+      setBleConnected(true);
+      setBleDeviceName(conn.deviceName);
+      showToast(`🎹 ${conn.deviceName} に接続しました！`);
+    } catch (err) {
+      const msg = formatBleError(err);
+      setBleError(msg);
+      setBleProgress({ step: 'error', message: msg });
+      showToast(msg);
+    } finally {
+      setBleConnecting(false);
+    }
+  }, [processMidiEvents, showToast]);
+
+  const connectViaWsBridge = useCallback(
+    async (url = 'ws://localhost:8765') => {
+      setBleError(null);
+      setBleConnecting(true);
+      try {
+        bleConnectionRef.current?.disconnect();
+        const conn = await connectWsBridge(
+          (events) => {
+            setMidiPacketCount((c) => c + events.length);
+            processMidiEvents(events);
+          },
+          () => {
+            setBleConnected(false);
+            setBleDeviceName(null);
+            bleConnectionRef.current = null;
+            setBleProgress({
+              step: 'idle',
+              message: 'Pythonブリッジとの接続が切れました。',
+            });
+            showToast('Pythonブリッジとの接続が切れました');
+          },
+          {
+            url,
+            onProgress: (p) => setBleProgress(p),
+            onDeviceNameChange: (name) => setBleDeviceName(name),
+          }
+        );
+        bleConnectionRef.current = conn;
+        setBleConnected(true);
+        setBleDeviceName(conn.deviceName);
+        showToast('🔌 Python BLE-MIDIブリッジに接続しました！');
+      } catch (err) {
+        const msg = formatBleError(err);
+        setBleError(msg);
+        setBleProgress({ step: 'error', message: msg });
+        showToast(msg);
+      } finally {
+        setBleConnecting(false);
+      }
+    },
+    [processMidiEvents, showToast]
+  );
+
+  const disconnectBluetooth = useCallback(() => {
+    bleConnectionRef.current?.disconnect();
+    bleConnectionRef.current = null;
+    setBleConnected(false);
+    setBleDeviceName(null);
+    setBleProgress({ step: 'idle', message: '切断しました' });
+    showToast('Bluetooth MIDIを切断しました');
+  }, [showToast]);
+
+  // Cleanup BLE, playback & metronome on unmount
+  useEffect(() => {
+    return () => {
+      bleConnectionRef.current?.disconnect();
+      playbackEngineRef.current?.stop();
+      metronomeEngineRef.current?.stop();
+    };
+  }, []);
+
+  // ---- Metronome & Rhythm Actions ----
+
+  const updateMetronomeBpm = useCallback((nextBpm: number) => {
+    const clamped = Math.max(40, Math.min(208, Math.round(nextBpm)));
+    setMetronomeBpm(clamped);
+    metronomeEngineRef.current?.setParams(clamped, metronomeBeatsRef.current);
+  }, []);
+
+  const updateMetronomeBeats = useCallback((beats: number) => {
+    setMetronomeBeats(beats);
+    metronomeEngineRef.current?.setParams(metronomeBpmRef.current, beats);
+  }, []);
+
+  const startMetronome = useCallback(() => {
+    rhythmHitsRef.current = [];
+    rhythmComboRef.current = 0;
+    rhythmMaxComboRef.current = 0;
+    lastRhythmOnsetPerfRef.current = 0;
+    setLastRhythmHit(null);
+    setRhythmCombo(0);
+    setLiveRhythmCount(0);
+    setLastMetronomeResult(null);
+
+    metronomeRunningRef.current = true;
+    setMetronomeRunning(true);
+    metronomeEngineRef.current?.start(
+      metronomeBpmRef.current,
+      metronomeBeatsRef.current,
+      (beatIdx) => {
+        setMetronomeCurrentBeat(beatIdx);
+      }
+    );
+  }, []);
+
+  const stopMetronome = useCallback(() => {
+    if (!metronomeRunningRef.current) return;
+    metronomeRunningRef.current = false;
+    setMetronomeRunning(false);
+    setMetronomeCurrentBeat(-1);
+    metronomeEngineRef.current?.stop();
+
+    const result = buildMetronomeSessionResult(
+      rhythmHitsRef.current,
+      metronomeBpmRef.current,
+      metronomeBeatsRef.current,
+      metronomeSubdivisionRef.current,
+      rhythmMaxComboRef.current
+    );
+
+    if (result) {
+      setLastMetronomeResult(result);
+      setState((prev) => ({
+        ...prev,
+        rhythmHistory: [result, ...prev.rhythmHistory].slice(0, 20),
+      }));
+      showToast(`🎵 リズム採点：${result.score}点（ランク ${result.grade}）！`);
+    }
+  }, [showToast]);
+
+  const dismissMetronomeResult = useCallback(() => {
+    setLastMetronomeResult(null);
+  }, []);
+
+  // ---- Recording & Playback Actions ----
+
+  const stopPlayback = useCallback(() => {
+    playbackEngineRef.current?.stop();
+    setPlayingRecordingId(null);
+    setPlaybackProgress(0);
+  }, []);
+
+  const startRecording = useCallback(() => {
+    stopPlayback();
+    recordingStartPerfRef.current = performance.now();
+    recordingBleLastTsRef.current = null;
+    recordingBleClockOffsetMsRef.current = 0;
+    recordingLastArrivalPerfRef.current = 0;
+    recordingEventsRef.current = [];
+    recordingNotesRef.current = 0;
+    isRecordingRef.current = true;
+    setRecordingElapsedMs(0);
+    setRecordingNoteCount(0);
+    setIsRecording(true);
+    showToast('🔴 演奏の録音を開始しました！');
+  }, [stopPlayback, showToast]);
+
+  const stopRecording = useCallback(() => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
+    setIsRecording(false);
+
+    const rawEvents = recordingEventsRef.current;
+    const noteCount = recordingNotesRef.current;
+
+    if (noteCount === 0 || rawEvents.length === 0) {
+      showToast('鍵盤が弾かれなかったため録音を破棄しました');
+      return;
+    }
+
+    // Trim long leading silence (keep up to 200ms lead-in)
+    const firstOffset = rawEvents[0].offsetMs;
+    const trimShift = firstOffset > 200 ? firstOffset - 200 : 0;
+    const trimmedEvents = rawEvents.map((ev) => ({
+      ...ev,
+      offsetMs: Math.max(0, ev.offsetMs - trimShift),
+    }));
+    const lastOffset = trimmedEvents[trimmedEvents.length - 1].offsetMs;
+    const durationMs = Math.max(800, lastOffset + 400);
+
+    const now = new Date();
+    const title = `${now.getMonth() + 1}/${now.getDate()} ${now
+      .getHours()
+      .toString()
+      .padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')} の演奏`;
+
+    const newRec: PracticeRecording = {
+      id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      recordedAt: now.getTime(),
+      durationMs,
+      noteCount,
+      expressivenessScore: expressiveness.total,
+      qualityRank: expressiveness.rank,
+      events: trimmedEvents,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      recordings: [newRec, ...prev.recordings].slice(0, 30),
+    }));
+
+    showToast(`🎙️ 「${title}」を保存しました！（${noteCount}音）`);
+  }, [expressiveness.rank, expressiveness.total, showToast]);
+
+  const playRecording = useCallback(
+    (recordingId: string) => {
+      if (playingRecordingId === recordingId) {
+        stopPlayback();
+        return;
+      }
+      const target = state.recordings.find((r) => r.id === recordingId);
+      if (!target) return;
+
+      setPlayingRecordingId(recordingId);
+      setPlaybackProgress(0);
+      playbackEngineRef.current?.play(
+        target,
+        playbackTone,
+        (ratio) => setPlaybackProgress(ratio),
+        () => {
+          setPlayingRecordingId(null);
+          setPlaybackProgress(0);
+        }
+      );
+    },
+    [playbackTone, playingRecordingId, state.recordings, stopPlayback]
+  );
+
+  const deleteRecording = useCallback(
+    (recordingId: string) => {
+      if (playingRecordingId === recordingId) {
+        stopPlayback();
+      }
+      setState((prev) => ({
+        ...prev,
+        recordings: prev.recordings.filter((r) => r.id !== recordingId),
+      }));
+      showToast('録音を削除しました');
+    },
+    [playingRecordingId, stopPlayback, showToast]
+  );
+
+  const renameRecording = useCallback((recordingId: string, newTitle: string) => {
+    const trimmed = newTitle.trim();
+    if (!trimmed) return;
+    setState((prev) => ({
+      ...prev,
+      recordings: prev.recordings.map((r) =>
+        r.id === recordingId ? { ...r, title: trimmed } : r
+      ),
+    }));
+  }, []);
+
+  // ---- Farm / Shop / Market Actions ----
+
+  const plantSeed = useCallback(
+    (plotIndex: number, cropId: CropId) => {
+      setState((prev) => {
+        const plot = prev.plots[plotIndex];
+        if (!plot || plot.cropId !== null || plotIndex >= prev.unlockedPlots) return prev;
+        if ((prev.seeds[cropId] || 0) <= 0) return prev;
+
+        const nextPlots = [...prev.plots];
+        nextPlots[plotIndex] = {
+          ...plot,
+          cropId,
+          growthPoints: 0,
+          witherPenalty: false,
+          hasNutritionDrink: false,
+          plantedAt: Date.now(),
+        };
+
+        return {
+          ...prev,
+          plots: nextPlots,
+          seeds: {
+            ...prev.seeds,
+            [cropId]: prev.seeds[cropId] - 1,
+          },
+        };
+      });
+      showToast(`🌱 ${CROP_MAP[cropId].name}のタネを植えました！`);
+    },
+    [showToast]
+  );
+
+  const harvestPlot = useCallback(
+    (plotIndex: number) => {
+      const plot = state.plots[plotIndex];
+      if (!plot || !plot.cropId) return;
+      if (farmHealth.status === 'withered') {
+        showToast('枯れてしまった作物は収穫できません…抜いてたい肥にしましょう');
+        return;
+      }
+      const crop = CROP_MAP[plot.cropId];
+      if (plot.growthPoints < crop.requiredPoints) return;
+
+      const baseRank = expressiveness.rank;
+      const finalRank = plot.witherPenalty ? downgradeQualityRank(baseRank) : baseRank;
+
+      setState((prev) => {
+        const currentPlot = prev.plots[plotIndex];
+        if (!currentPlot || !currentPlot.cropId) return prev;
+        const cId = currentPlot.cropId;
+
+        const nextPlots = [...prev.plots];
+        nextPlots[plotIndex] = {
+          ...currentPlot,
+          cropId: null,
+          growthPoints: 0,
+          hasCompost: false, // consumed on harvest
+          hasNutritionDrink: false, // consumed on harvest
+          witherPenalty: false,
+          plantedAt: null,
+        };
+
+        const prevEnc = prev.encyclopedia[cId];
+        const harvestExp = Math.round(50 * QUALITY_MAP[finalRank].multiplier);
+        return {
+          ...prev,
+          plots: nextPlots,
+          mascotExp: prev.mascotExp + harvestExp,
+          basket: [
+            {
+              id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              cropId: cId,
+              quality: finalRank,
+              harvestedAt: Date.now(),
+            },
+            ...prev.basket,
+          ],
+          encyclopedia: {
+            ...prev.encyclopedia,
+            [cId]: {
+              cropId: cId,
+              harvestCount: prevEnc.harvestCount + 1,
+              bestQuality: getBetterQualityRank(prevEnc.bestQuality, finalRank),
+            },
+          },
+        };
+      });
+
+      showToast(
+        `🎉 【${QUALITY_MAP[finalRank].label}】${crop.name}を収穫して出荷カゴに入れました！`
+      );
+    },
+    [state.plots, farmHealth.status, expressiveness.rank, showToast]
+  );
+
+  const clearWitheredPlot = useCallback(
+    (plotIndex: number) => {
+      const currentNow = Date.now();
+      setState((prev) => {
+        const nextPlots = [...prev.plots];
+        const target = nextPlots[plotIndex];
+        if (!target || !target.cropId) return prev;
+        nextPlots[plotIndex] = {
+          ...target,
+          cropId: null,
+          growthPoints: 0,
+          hasCompost: true, // Compost bonus +10% for next crop!
+          hasNutritionDrink: false,
+          witherPenalty: false,
+          plantedAt: null,
+        };
+        // If no other withered crops remain, reset lastPracticedAt so new crops start fresh
+        const anyCropLeft = nextPlots.some((p, i) => i < prev.unlockedPlots && p.cropId !== null);
+        return {
+          ...prev,
+          plots: nextPlots,
+          lastPracticedAt: anyCropLeft ? prev.lastPracticedAt : currentNow,
+          recoveryKeystrokes: anyCropLeft ? prev.recoveryKeystrokes : 0,
+        };
+      });
+      showToast('🌿 枯れた作物を抜きました！たい肥が残り、次の作物の成長が+10%になります');
+    },
+    [showToast]
+  );
+
+  const applyNutritionDrink = useCallback(
+    (plotIndex: number) => {
+      if (state.nutritionDrinksOwned <= 0) {
+        showToast('栄養ドリンクを持っていません（ショップで購入できます）');
+        return;
+      }
+      setState((prev) => {
+        const plot = prev.plots[plotIndex];
+        if (!plot || !plot.cropId || plot.hasNutritionDrink || prev.nutritionDrinksOwned <= 0) {
+          return prev;
+        }
+        const nextPlots = [...prev.plots];
+        nextPlots[plotIndex] = { ...plot, hasNutritionDrink: true };
+        return {
+          ...prev,
+          plots: nextPlots,
+          nutritionDrinksOwned: prev.nutritionDrinksOwned - 1,
+        };
+      });
+      showToast('⚡ 栄養ドリンクをあげました！収穫まで成長1.5倍！');
+    },
+    [state.nutritionDrinksOwned, showToast]
+  );
+
+  const sellBasketItem = useCallback(
+    (itemId: string) => {
+      const item = state.basket.find((b) => b.id === itemId);
+      if (!item) return;
+      const { price, isBooming } = getSellPrice(item.cropId, item.quality, boomingCrops);
+      setState((prev) => ({
+        ...prev,
+        coins: prev.coins + price,
+        basket: prev.basket.filter((b) => b.id !== itemId),
+      }));
+      showToast(
+        `💰 ${CROP_MAP[item.cropId].name}を ${price.toLocaleString()}G で売却！${isBooming ? '（高騰ボーナス！）' : ''}`
+      );
+    },
+    [state.basket, boomingCrops, showToast]
+  );
+
+  const sellAllBasket = useCallback(() => {
+    if (state.basket.length === 0) return;
+    let total = 0;
+    for (const item of state.basket) {
+      total += getSellPrice(item.cropId, item.quality, boomingCrops).price;
+    }
+    const count = state.basket.length;
+    setState((prev) => ({
+      ...prev,
+      coins: prev.coins + total,
+      basket: [],
+    }));
+    showToast(`💰 ${count}品をまとめて ${total.toLocaleString()}G で売却しました！`);
+  }, [state.basket, boomingCrops, showToast]);
+
+  const buySeed = useCallback(
+    (cropId: CropId, quantity = 1) => {
+      const crop = CROP_MAP[cropId];
+      const cost = crop.seedPrice * quantity;
+      if (state.coins < cost) {
+        showToast('コインが足りません！');
+        return;
+      }
+      setState((prev) => {
+        if (prev.coins < cost) return prev;
+        return {
+          ...prev,
+          coins: prev.coins - cost,
+          seeds: {
+            ...prev.seeds,
+            [cropId]: (prev.seeds[cropId] || 0) + quantity,
+          },
+        };
+      });
+      showToast(`🌱 ${crop.name}のタネを${quantity}個購入しました！`);
+    },
+    [state.coins, showToast]
+  );
+
+  const nextPlotPrice =
+    state.unlockedPlots < MAX_PLOTS
+      ? PLOT_EXPANSION_PRICES[state.unlockedPlots - 2] ?? null
+      : null;
+
+  const expandPlot = useCallback(() => {
+    if (nextPlotPrice === null) return;
+    if (state.coins < nextPlotPrice) {
+      showToast('コインが足りません！');
+      return;
+    }
+    setState((prev) => {
+      if (prev.unlockedPlots >= MAX_PLOTS) return prev;
+      const price = PLOT_EXPANSION_PRICES[prev.unlockedPlots - 2];
+      if (prev.coins < price) return prev;
+      return {
+        ...prev,
+        coins: prev.coins - price,
+        unlockedPlots: prev.unlockedPlots + 1,
+      };
+    });
+    showToast(`🏡 畑の区画が広がりました！（${state.unlockedPlots + 1}マス）`);
+  }, [nextPlotPrice, state.coins, state.unlockedPlots, showToast]);
+
+  const buyProtection = useCallback(
+    (kind: 'sprinkler' | 'greenhouse') => {
+      const item = SHOP_ITEMS[kind];
+      if (state.coins < item.price) {
+        showToast('コインが足りません！');
+        return;
+      }
+      const durationMs = item.durationHours * 60 * 60 * 1000;
+      const baseTime = Math.max(Date.now(), state.protectionUntil || 0);
+      setState((prev) => {
+        if (prev.coins < item.price) return prev;
+        return {
+          ...prev,
+          coins: prev.coins - item.price,
+          protectionUntil: baseTime + durationMs,
+          protectionLabel: item.name,
+          lastPracticedAt: Date.now(),
+          recoveryKeystrokes: 0,
+        };
+      });
+      showToast(`🛡️ ${item.name}を設置しました！`);
+    },
+    [state.coins, state.protectionUntil, showToast]
+  );
+
+  const buyNutritionDrink = useCallback(() => {
+    const item = SHOP_ITEMS.nutritionDrink;
+    if (state.coins < item.price) {
+      showToast('コインが足りません！');
+      return;
+    }
+    setState((prev) => {
+      if (prev.coins < item.price) return prev;
+      return {
+        ...prev,
+        coins: prev.coins - item.price,
+        nutritionDrinksOwned: prev.nutritionDrinksOwned + 1,
+      };
+    });
+    showToast('⚡ 栄養ドリンクを購入しました！畑タブから野菜に使えます');
+  }, [state.coins, showToast]);
+
+  const resetGameData = useCallback(() => {
+    localStorage.removeItem(STORAGE_KEY);
+    noteWindowRef.current = [];
+    pedalEventsRef.current = [];
+    activeNotesRef.current.clear();
+    setExpressiveness(evaluateExpressiveness([], []));
+    setDebugMinutes(null);
+    setState(createInitialState(Date.now()));
+    showToast('データを初期化しました');
+  }, [showToast]);
+
+  // ---- Debug Simulation Helpers ----
+
+  const simulateNote = useCallback(
+    (note: number, velocity: number, holdMs = 280) => {
+      const ts = Date.now();
+      processMidiEvents([
+        { type: 'noteOn', note, velocity, timestamp: ts, bleTimestamp: ts & 0x1fff },
+      ]);
+      window.setTimeout(() => {
+        const offTs = Date.now();
+        processMidiEvents(
+          [{ type: 'noteOff', note, velocity: 0, timestamp: offTs, bleTimestamp: offTs & 0x1fff }],
+          { suppressParticles: true }
+        );
+      }, holdMs);
+    },
+    [processMidiEvents]
+  );
+
+  const simulateChord = useCallback(
+    (notes: number[], velocity: number, holdMs = 350) => {
+      const ts = Date.now();
+      const onEvents: MidiEvent[] = notes.map((note, idx) => ({
+        type: 'noteOn',
+        note,
+        velocity: Math.max(1, Math.min(127, velocity + (idx % 2 === 0 ? 5 : -5))),
+        timestamp: ts + idx * 8,
+        bleTimestamp: (ts + idx * 8) & 0x1fff,
+      }));
+      processMidiEvents(onEvents);
+      window.setTimeout(() => {
+        const offTs = Date.now();
+        processMidiEvents(
+          notes.map((note) => ({
+            type: 'noteOff' as const,
+            note,
+            velocity: 0,
+            timestamp: offTs,
+            bleTimestamp: offTs & 0x1fff,
+          })),
+          { suppressParticles: true }
+        );
+      }, holdMs);
+    },
+    [processMidiEvents]
+  );
+
+  const simulateDamper = useCallback(
+    (pressed: boolean) => {
+      const ts = Date.now();
+      processMidiEvents(
+        [
+          {
+            type: 'damper',
+            value: pressed ? 127 : 0,
+            pressed,
+            timestamp: ts,
+            bleTimestamp: ts & 0x1fff,
+          },
+        ],
+        { suppressParticles: true }
+      );
+    },
+    [processMidiEvents]
+  );
+
+  const simulateHundredKeystrokes = useCallback(
+    (expressive = true) => {
+      const baseTs = Date.now();
+      const events: MidiEvent[] = [];
+      const leftNotes = [48, 52, 55, 53, 50, 47, 57, 45];
+      const rightNotes = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76];
+
+      for (let i = 0; i < 100; i++) {
+        const ts = baseTs + i * 30;
+        if (expressive && i % 16 === 0) {
+          events.push({
+            type: 'damper',
+            value: 127,
+            pressed: true,
+            timestamp: ts,
+            bleTimestamp: ts & 0x1fff,
+          });
+        } else if (expressive && i % 16 === 10) {
+          events.push({
+            type: 'damper',
+            value: 0,
+            pressed: false,
+            timestamp: ts,
+            bleTimestamp: ts & 0x1fff,
+          });
+        }
+
+        const isLeft = expressive ? i % 2 === 0 : false;
+        const pool = isLeft ? leftNotes : rightNotes;
+        const note = pool[i % pool.length];
+        const velocity = expressive
+          ? Math.round(45 + 65 * Math.abs(Math.sin(i * 0.35)))
+          : 80;
+
+        events.push({
+          type: 'noteOn',
+          note,
+          velocity,
+          timestamp: ts,
+          bleTimestamp: ts & 0x1fff,
+        });
+
+        // For expressive mode, release slightly after next note starts (legato/chord overlap)
+        if (!expressive || i % 3 === 0) {
+          events.push({
+            type: 'noteOff',
+            note,
+            velocity: 0,
+            timestamp: ts + 25,
+            bleTimestamp: (ts + 25) & 0x1fff,
+          });
+        }
+      }
+
+      // Release any lingering notes at the end
+      for (const n of [...leftNotes, ...rightNotes]) {
+        events.push({
+          type: 'noteOff',
+          note: n,
+          velocity: 0,
+          timestamp: baseTs + 3100,
+          bleTimestamp: (baseTs + 3100) & 0x1fff,
+        });
+      }
+
+      processMidiEvents(events, { suppressParticles: true });
+      spawnParticles(4, timePowerRef.current.isSleepTime);
+      showToast(
+        expressive
+          ? '🎹 表現力豊かな100打鍵をシミュレートしました！'
+          : '🎹 100打鍵をシミュレートしました！'
+      );
+    },
+    [processMidiEvents, spawnParticles, showToast]
+  );
+
+  const advance24Hours = useCallback(() => {
+    const ms24h = 24 * 60 * 60 * 1000;
+    setState((prev) => ({
+      ...prev,
+      lastPracticedAt: prev.lastPracticedAt - ms24h,
+      protectionUntil: prev.protectionUntil ? prev.protectionUntil - ms24h : null,
+    }));
+    showToast('⏩ 24時間経過させました（枯れ状態を確認できます）');
+  }, [showToast]);
+
+  const addDebugMascotExp = useCallback(
+    (amount: number) => {
+      let msg = `✨ ピノまるに +${amount.toLocaleString()} EXP！`;
+      setState((prev) => {
+        const before = getMascotProgress(prev.mascotExp);
+        const nextExp = prev.mascotExp + amount;
+        const after = getMascotProgress(nextExp);
+        if (after.stage.stage > before.stage.stage) {
+          msg = `✨ ピノまるが進化！「${after.stage.name}」(Lv.${after.level}) になったよ！`;
+        } else if (after.level > before.level) {
+          msg = `🎉 ピノまるが Lv.${after.level} にレベルアップ！`;
+        }
+        return { ...prev, mascotExp: nextExp };
+      });
+      showToast(msg);
+    },
+    [showToast]
+  );
+
+  const todayLog = state.dailyLogs[todayKey] || {
+    date: todayKey,
+    keystrokes: 0,
+    pointsEarned: 0,
+    bestExpressiveness: 0,
+  };
+
+  return {
+    state,
+    timePower,
+    todayKey,
+    todayLog,
+    boomingCrops,
+    farmHealth,
+    expressiveness,
+    damperPressed,
+    isSpamming,
+    lastNoteInfo,
+    particles,
+    toast,
+    bleConnected,
+    bleConnecting,
+    bleDeviceName,
+    bleError,
+    bleProgress,
+    midiPacketCount,
+    nextPlotPrice,
+    debugMinutes,
+    setDebugMinutes,
+    connectBluetooth,
+    connectViaWebMidi,
+    connectViaWsBridge,
+    disconnectBluetooth,
+    plantSeed,
+    harvestPlot,
+    clearWitheredPlot,
+    applyNutritionDrink,
+    sellBasketItem,
+    sellAllBasket,
+    buySeed,
+    expandPlot,
+    buyProtection,
+    buyNutritionDrink,
+    resetGameData,
+    simulateNote,
+    simulateChord,
+    simulateDamper,
+    simulateHundredKeystrokes,
+    advance24Hours,
+    isRecording,
+    recordingElapsedMs,
+    recordingNoteCount,
+    playingRecordingId,
+    playbackProgress,
+    playbackTone,
+    setPlaybackTone,
+    startRecording,
+    stopRecording,
+    playRecording,
+    stopPlayback,
+    deleteRecording,
+    renameRecording,
+    metronomeRunning,
+    metronomeBpm,
+    metronomeBeats,
+    metronomeSubdivision,
+    metronomeCurrentBeat,
+    lastRhythmHit,
+    rhythmCombo,
+    liveRhythmCount,
+    lastMetronomeResult,
+    updateMetronomeBpm,
+    updateMetronomeBeats,
+    setMetronomeSubdivision,
+    startMetronome,
+    stopMetronome,
+    dismissMetronomeResult,
+    mascotProgress,
+    mascotReacting,
+    addDebugMascotExp,
+  };
+}

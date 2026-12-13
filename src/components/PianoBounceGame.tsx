@@ -96,29 +96,151 @@ const DRUM_LEVEL_CONFIG: Record<
   },
 };
 
+interface SongStep {
+  midi: number; // 60..72
+  beats: number; // beats until next note (1 = quarter, 2 = half, 0.5 = eighth)
+}
+
+interface MelodySong {
+  title: string;
+  steps: SongStep[];
+}
+
+// Public-domain classic melodies mapped cleanly to C4(60)..C5(72)
+const MELODY_SONGS: Record<'easy' | 'normal' | 'challenge', MelodySong[]> = {
+  easy: [
+    {
+      title: '✨ きらきら星',
+      steps: [
+        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 67, beats: 1 }, { midi: 67, beats: 1 },
+        { midi: 69, beats: 1 }, { midi: 69, beats: 1 }, { midi: 67, beats: 2 },
+        { midi: 65, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 64, beats: 1 },
+        { midi: 62, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
+        { midi: 67, beats: 1 }, { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 65, beats: 1 },
+        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
+        { midi: 67, beats: 1 }, { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 65, beats: 1 },
+        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
+      ],
+    },
+    {
+      title: '🐸 かえるの合唱',
+      steps: [
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 },
+        { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
+        { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 }, { midi: 69, beats: 1 },
+        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 2 },
+        { midi: 60, beats: 2 }, { midi: 60, beats: 2 }, { midi: 60, beats: 2 }, { midi: 60, beats: 2 },
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 },
+        { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
+      ],
+    },
+    {
+      title: '🌷 チューリップ',
+      steps: [
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
+        { midi: 67, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1 },
+        { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
+        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
+        { midi: 67, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1 },
+        { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 60, beats: 2 },
+      ],
+    },
+  ],
+  normal: [
+    {
+      title: '🎶 よろこびの歌',
+      steps: [
+        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 },
+        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 },
+        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 },
+        { midi: 64, beats: 1.5 }, { midi: 62, beats: 0.5 }, { midi: 62, beats: 2 },
+        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 },
+        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 },
+        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 },
+        { midi: 62, beats: 1.5 }, { midi: 60, beats: 0.5 }, { midi: 60, beats: 2 },
+      ],
+    },
+    {
+      title: '🎹 聖者の行進',
+      steps: [
+        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 2.5 },
+        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 2.5 },
+        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1.5 },
+        { midi: 64, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 64, beats: 1.5 }, { midi: 62, beats: 2.5 },
+        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1.5 },
+        { midi: 60, beats: 1 }, { midi: 64, beats: 1.5 }, { midi: 67, beats: 1.5 }, { midi: 67, beats: 1 },
+        { midi: 65, beats: 2 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1.5 },
+        { midi: 64, beats: 1.5 }, { midi: 62, beats: 1.5 }, { midi: 60, beats: 2.5 },
+      ],
+    },
+    {
+      title: '🎹 メヌエット (ハ長調)',
+      steps: [
+        { midi: 67, beats: 1.5 }, { midi: 60, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 65, beats: 0.75 },
+        { midi: 67, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 60, beats: 1.5 },
+        { midi: 69, beats: 1.5 }, { midi: 65, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 71, beats: 0.75 },
+        { midi: 72, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 60, beats: 1.5 },
+        { midi: 65, beats: 1.5 }, { midi: 67, beats: 0.75 }, { midi: 65, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 },
+        { midi: 64, beats: 1.5 }, { midi: 65, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
+        { midi: 62, beats: 1.5 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 }, { midi: 62, beats: 2.0 },
+      ],
+    },
+  ],
+  challenge: [
+    {
+      title: '🌹 エリーゼのために',
+      steps: [
+        { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
+        { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
+        { midi: 69, beats: 1.75 },
+        { midi: 60, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 71, beats: 1.75 },
+        { midi: 64, beats: 0.75 }, { midi: 68, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 72, beats: 1.75 },
+        { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
+        { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
+        { midi: 69, beats: 2.0 },
+      ],
+    },
+    {
+      title: '🎻 トルコ行進曲',
+      steps: [
+        { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
+        { midi: 72, beats: 1.6 },
+        { midi: 62, beats: 0.65 }, { midi: 60, beats: 0.65 }, { midi: 71, beats: 0.65 }, { midi: 60, beats: 0.65 },
+        { midi: 64, beats: 1.6 },
+        { midi: 65, beats: 0.65 }, { midi: 64, beats: 0.65 }, { midi: 63, beats: 0.65 }, { midi: 64, beats: 0.65 },
+        { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
+        { midi: 72, beats: 1.5 }, { midi: 69, beats: 1.0 }, { midi: 72, beats: 1.0 }, { midi: 67, beats: 1.0 },
+        { midi: 69, beats: 1.0 }, { midi: 67, beats: 1.0 }, { midi: 66, beats: 1.0 }, { midi: 64, beats: 2.0 },
+      ],
+    },
+  ],
+};
+
 const DIFFICULTY_CONFIG: Record<
   Difficulty,
   { label: string; desc: string; baseSpeed: number; spawnIntervalMs: number; pool: KeyDef[] }
 > = {
   easy: {
     label: 'やさしい',
-    desc: '白鍵・ゆっくり',
-    baseSpeed: 115,
-    spawnIntervalMs: 1450,
+    desc: 'きらきら星ほか・ゆっくり',
+    baseSpeed: 120,
+    spawnIntervalMs: 820,
     pool: WHITE_KEYS,
   },
   normal: {
     label: 'ふつう',
-    desc: '白鍵・速め',
-    baseSpeed: 165,
-    spawnIntervalMs: 1050,
+    desc: 'よろこびの歌ほか',
+    baseSpeed: 155,
+    spawnIntervalMs: 620,
     pool: WHITE_KEYS,
   },
   challenge: {
     label: 'チャレンジ',
-    desc: '黒鍵あり',
-    baseSpeed: 185,
-    spawnIntervalMs: 980,
+    desc: 'エリーゼ・トルコ行進曲',
+    baseSpeed: 175,
+    spawnIntervalMs: 560,
     pool: ALL_KEYS,
   },
   drum: {
@@ -183,6 +305,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [maxCombo, setMaxCombo] = useState(0);
   const [bouncedCount, setBouncedCount] = useState(0);
   const [lives, setLives] = useState(3);
+  const [currentSongTitle, setCurrentSongTitle] = useState('');
   const [litKeys, setLitKeys] = useState<Record<number, 'hit' | 'miss' | 'press'>>({});
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -193,6 +316,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const nextStepIdRef = useRef(1);
   const drumStepIndexRef = useRef(0);
   const drumPatternIndexRef = useRef(0);
+  const melodySongIdxRef = useRef(0);
+  const melodyStepIdxRef = useRef(0);
+  const nextSpawnDelayMsRef = useRef(600);
   const lastSpawnMsRef = useRef(0);
   const lastMissMsRef = useRef(0);
   const scoreRef = useRef(0);
@@ -245,6 +371,16 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     lastSpawnMsRef.current = 0;
     drumStepIndexRef.current = 0;
     drumPatternIndexRef.current = 0;
+    melodySongIdxRef.current = 0;
+    melodyStepIdxRef.current = 0;
+    nextSpawnDelayMsRef.current = 500;
+
+    if (difficultyRef.current !== 'drum') {
+      const firstSong = MELODY_SONGS[difficultyRef.current][0];
+      setCurrentSongTitle(firstSong?.title || '');
+    } else {
+      setCurrentSongTitle('');
+    }
 
     setScore(0);
     setCombo(0);
@@ -430,10 +566,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           const speedBoost =
             mode === 'drum'
               ? 1 + Math.min(0.28, bouncedRef.current * 0.004)
-              : 1 + Math.min(0.75, bouncedRef.current * 0.015);
-          const interval = Math.max(340, baseInterval / speedBoost);
+              : 1 + Math.min(0.22, bouncedRef.current * 0.003);
+          const requiredDelay =
+            mode === 'drum'
+              ? Math.max(340, baseInterval / speedBoost)
+              : Math.max(260, nextSpawnDelayMsRef.current / speedBoost);
 
-          if (now - lastSpawnMsRef.current >= interval) {
+          if (now - lastSpawnMsRef.current >= requiredDelay) {
             lastSpawnMsRef.current = now;
             const stepId = nextStepIdRef.current++;
 
@@ -470,7 +609,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 }
               }
             } else {
-              const chosen = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
+              // Play through curated classic melodies in real musical rhythm!
+              const playlist = MELODY_SONGS[mode];
+              const song = playlist[melodySongIdxRef.current % playlist.length];
+              const step = song.steps[melodyStepIdxRef.current % song.steps.length];
+              const chosen = KEY_BY_MIDI.get(step.midi) || WHITE_KEYS[0];
+
               ballsRef.current.push({
                 id: nextBallIdRef.current++,
                 stepId,
@@ -485,6 +629,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 bounced: false,
                 alpha: 1,
               });
+
+              // Schedule next note according to this note's musical beat duration
+              nextSpawnDelayMsRef.current = baseInterval * step.beats;
+
+              melodyStepIdxRef.current += 1;
+              if (melodyStepIdxRef.current >= song.steps.length) {
+                melodyStepIdxRef.current = 0;
+                melodySongIdxRef.current = (melodySongIdxRef.current + 1) % playlist.length;
+                const nextSong = playlist[melodySongIdxRef.current];
+                setCurrentSongTitle(nextSong.title);
+                // Add a pleasant 2-beat breath between songs
+                nextSpawnDelayMsRef.current = baseInterval * 2.4;
+              }
             }
           }
 
@@ -760,8 +917,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           </div>
         </div>
 
-        {/* Canvas Arena + Overlays */}
+          {/* Canvas Arena + Overlays */}
         <div className="relative bg-slate-950">
+          {phase === 'playing' && !isDrumMode && currentSongTitle && (
+            <div className="pointer-events-none absolute top-2 left-2 z-10 px-2.5 py-1 rounded-full bg-slate-900/75 border border-amber-300/50 text-[10px] font-black text-amber-200">
+              🎵 演奏中: {currentSongTitle}
+            </div>
+          )}
           <canvas
             ref={canvasRef}
             width={CANVAS_W}

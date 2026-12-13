@@ -79,53 +79,38 @@ interface GeminiPageResponse {
   }>;
 }
 
-const SCORE_PAGE_SCHEMA = {
-  type: 'object',
-  properties: {
-    title: { type: 'string', description: 'Title of the piece if visible on the page' },
-    bpm: { type: 'number', description: 'Estimated tempo in BPM (e.g. 90, 100, 120)' },
-    timeSignature: { type: 'string', description: 'Time signature such as 4/4, 3/4, 2/4, 6/8' },
-    beatsPerMeasure: {
-      type: 'number',
-      description: 'Quarter-note beats per measure (4 for 4/4, 3 for 3/4, 2 for 2/4, 3 for 6/8)',
-    },
-    keySignature: { type: 'string', description: 'Key signature (e.g., C major, G major, F major)' },
-    measureCount: { type: 'number', description: 'Total number of measures on this page' },
-    notes: {
-      type: 'array',
-      description: 'All playable piano notes on this page in chronological order',
-      items: {
-        type: 'object',
-        properties: {
-          measure: { type: 'number', description: '1-based measure number on this page' },
-          beatInMeasure: {
-            type: 'number',
-            description: '0-based beat offset within the measure (quarter note = 1.0, eighth = 0.5)',
-          },
-          midi: {
-            type: 'number',
-            description: 'MIDI note number (Middle C = 60, C5 = 72, C3 = 48, range 21-108), applying key signature and accidentals',
-          },
-          durationBeats: {
-            type: 'number',
-            description: 'Duration in quarter-note beats (quarter=1, half=2, whole=4, eighth=0.5, dotted quarter=1.5)',
-          },
-          hand: {
-            type: 'string',
-            enum: ['right', 'left'],
-            description: 'Treble staff = right, Bass staff = left',
-          },
-          velocity: {
-            type: 'number',
-            description: 'Dynamics velocity 45-105 (p=55, mf=78, f=95)',
-          },
-        },
-        required: ['measure', 'beatInMeasure', 'midi', 'durationBeats', 'hand'],
-      },
-    },
-  },
-  required: ['bpm', 'timeSignature', 'beatsPerMeasure', 'keySignature', 'measureCount', 'notes'],
-};
+function extractJsonObject(raw: string): GeminiPageResponse {
+  const trimmed = raw.trim();
+  // Strip optional markdown code fences
+  const cleaned = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try {
+    return JSON.parse(cleaned) as GeminiPageResponse;
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      return JSON.parse(match[0]) as GeminiPageResponse;
+    }
+    throw new Error('JSONの抽出に失敗しました');
+  }
+}
+
+function formatGeminiError(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const anyErr = err as { body?: string; message?: string; statusCode?: number };
+    if (typeof anyErr.body === 'string' && anyErr.body.trim()) {
+      try {
+        const parsed = JSON.parse(anyErr.body) as { error?: { message?: string; status?: string } };
+        if (parsed.error?.message) {
+          return `Gemini API エラー (${anyErr.statusCode || ''}): ${parsed.error.message}`;
+        }
+      } catch {
+        return `Gemini API エラー: ${anyErr.body.slice(0, 200)}`;
+      }
+    }
+    if (anyErr.message) return anyErr.message;
+  }
+  return '楽譜の解析に失敗しました';
+}
 
 /**
  * Parses 1 or more sheet-music page photos sequentially using Gemini 4 Hydrogen,
@@ -180,27 +165,41 @@ export async function ocrScorePagesWithGemini(params: {
       'Apply the key signature sharps/flats and any measure accidentals accurately.',
       'For chords, give all notes in the chord the exact same measure and beatInMeasure.',
       'Number measures on this page starting at 1.',
-      'Return ONLY valid JSON matching the requested schema.',
+      'Return ONLY raw JSON (no markdown, no explanation) with this exact structure:',
+      '{"title":"Song Title","bpm":96,"timeSignature":"4/4","beatsPerMeasure":4,"keySignature":"C major","measureCount":8,"notes":[{"measure":1,"beatInMeasure":0,"midi":60,"durationBeats":1,"hand":"right","velocity":78}]}',
     ].join('\n');
 
-    const response = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
-      input: [
-        { type: 'text', text: prompt },
-        { type: 'image', data: base64, mime_type: mimeType },
-      ],
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: SCORE_PAGE_SCHEMA,
-      },
-      store: false,
-    });
+    const modelsToTry = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+    let rawText = '';
+    let lastErr: unknown = null;
 
-    const rawText = response.output_text || '';
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await ai.interactions.create({
+          model: modelName,
+          input: [
+            { type: 'text', text: prompt },
+            { type: 'image', data: base64, mime_type: mimeType },
+          ],
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+        });
+        rawText = response.output_text || '';
+        if (rawText.trim()) break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    if (!rawText.trim()) {
+      throw new Error(formatGeminiError(lastErr));
+    }
+
     let parsed: GeminiPageResponse;
     try {
-      parsed = JSON.parse(rawText) as GeminiPageResponse;
+      parsed = extractJsonObject(rawText);
     } catch {
       throw new Error(`ページ ${idx + 1} の解析結果をJSONとして読み取れませんでした。もう一度お試しください。`);
     }

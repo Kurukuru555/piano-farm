@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CROP_MAP,
+  getPremiumTierInfo,
   MAX_PLOTS,
+  MAX_PREMIUM_POINTS,
   PLOT_EXPANSION_PRICES,
   QUALITY_MAP,
   SHOP_ITEMS,
@@ -441,6 +443,7 @@ export function usePianoFarm() {
       let recoveredNow = false;
       let dailyBonusGranted = false;
       let levelUpMsg: string | null = null;
+      let premiumUpgradeMsg: string | null = null;
 
       const qualityExpMult = getExpMultiplierForQuality(breakdown.rank);
       const baseNoteExp = Math.max(
@@ -482,17 +485,40 @@ export function usePianoFarm() {
           if (idx >= prev.unlockedPlots || !plot.cropId) return plot;
           const crop = CROP_MAP[plot.cropId];
           if (!canGrow || totalGrowthFactor <= 0) return plot;
-          if (plot.growthPoints >= crop.requiredPoints) return plot;
 
           const compostMult = plot.hasCompost ? 1.1 : 1.0;
           const drinkMult = plot.hasNutritionDrink ? 1.5 : 1.0;
           const gained = totalGrowthFactor * compostMult * drinkMult;
-          const nextPts = Math.min(crop.requiredPoints, plot.growthPoints + gained);
-          totalPointsApplied += nextPts - plot.growthPoints;
+
+          if (plot.growthPoints < crop.requiredPoints) {
+            const needed = crop.requiredPoints - plot.growthPoints;
+            const toGrowth = Math.min(needed, gained);
+            const overflow = Math.max(0, gained - needed);
+            const nextPts = plot.growthPoints + toGrowth;
+            const nextPremiumPts = Math.min(MAX_PREMIUM_POINTS, (plot.premiumPoints || 0) + overflow);
+            totalPointsApplied += toGrowth + overflow;
+            return {
+              ...plot,
+              growthPoints: nextPts,
+              premiumPoints: nextPremiumPts,
+            };
+          }
+
+          // Already 100% grown -> continue ripening into Premium Vegetable!
+          const prevPrem = plot.premiumPoints || 0;
+          if (prevPrem >= MAX_PREMIUM_POINTS) return plot;
+
+          const prevTier = getPremiumTierInfo(prevPrem).tier;
+          const nextPremiumPts = Math.min(MAX_PREMIUM_POINTS, prevPrem + gained);
+          const nextTierInfo = getPremiumTierInfo(nextPremiumPts);
+          if (nextTierInfo.tier > prevTier) {
+            premiumUpgradeMsg = `${nextTierInfo.label}！${crop.name}がプレミアム熟成（売値×${nextTierInfo.multiplier}倍）！`;
+          }
+          totalPointsApplied += nextPremiumPts - prevPrem;
 
           return {
             ...plot,
-            growthPoints: nextPts,
+            premiumPoints: nextPremiumPts,
           };
         });
 
@@ -546,6 +572,8 @@ export function usePianoFarm() {
 
       if (levelUpMsg) {
         showToast(levelUpMsg);
+      } else if (premiumUpgradeMsg) {
+        showToast(premiumUpgradeMsg);
       } else if (recoveredNow) {
         showToast('💧 100打鍵達成！畑が元気を取り戻しました！');
       } else if (dailyBonusGranted) {
@@ -882,6 +910,7 @@ export function usePianoFarm() {
           ...plot,
           cropId,
           growthPoints: 0,
+          premiumPoints: 0,
           witherPenalty: false,
           hasNutritionDrink: false,
           plantedAt: Date.now(),
@@ -914,6 +943,7 @@ export function usePianoFarm() {
 
       const baseRank = expressiveness.rank;
       const finalRank = plot.witherPenalty ? downgradeQualityRank(baseRank) : baseRank;
+      const premiumInfo = getPremiumTierInfo(plot.premiumPoints || 0);
 
       setState((prev) => {
         const currentPlot = prev.plots[plotIndex];
@@ -925,6 +955,7 @@ export function usePianoFarm() {
           ...currentPlot,
           cropId: null,
           growthPoints: 0,
+          premiumPoints: 0,
           hasCompost: false, // consumed on harvest
           hasNutritionDrink: false, // consumed on harvest
           witherPenalty: false,
@@ -932,7 +963,9 @@ export function usePianoFarm() {
         };
 
         const prevEnc = prev.encyclopedia[cId];
-        const harvestExp = Math.round(50 * QUALITY_MAP[finalRank].multiplier);
+        const harvestExp = Math.round(
+          50 * QUALITY_MAP[finalRank].multiplier * premiumInfo.multiplier
+        );
         return {
           ...prev,
           plots: nextPlots,
@@ -942,6 +975,7 @@ export function usePianoFarm() {
               id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               cropId: cId,
               quality: finalRank,
+              premiumTier: premiumInfo.tier,
               harvestedAt: Date.now(),
             },
             ...prev.basket,
@@ -957,8 +991,9 @@ export function usePianoFarm() {
         };
       });
 
+      const premLabel = premiumInfo.tier > 0 ? `【${premiumInfo.label}】` : '';
       showToast(
-        `🎉 【${QUALITY_MAP[finalRank].label}】${crop.name}を収穫して出荷カゴに入れました！`
+        `🎉 ${premLabel}【${QUALITY_MAP[finalRank].label}】${crop.name}を収穫しました！`
       );
     },
     [state.plots, farmHealth.status, expressiveness.rank, showToast]
@@ -975,6 +1010,7 @@ export function usePianoFarm() {
           ...target,
           cropId: null,
           growthPoints: 0,
+          premiumPoints: 0,
           hasCompost: true, // Compost bonus +10% for next crop!
           hasNutritionDrink: false,
           witherPenalty: false,
@@ -1022,7 +1058,12 @@ export function usePianoFarm() {
     (itemId: string) => {
       const item = state.basket.find((b) => b.id === itemId);
       if (!item) return;
-      const { price, isBooming } = getSellPrice(item.cropId, item.quality, boomingCrops);
+      const { price, isBooming } = getSellPrice(
+        item.cropId,
+        item.quality,
+        boomingCrops,
+        item.premiumTier
+      );
       setState((prev) => ({
         ...prev,
         coins: prev.coins + price,
@@ -1039,7 +1080,12 @@ export function usePianoFarm() {
     if (state.basket.length === 0) return;
     let total = 0;
     for (const item of state.basket) {
-      total += getSellPrice(item.cropId, item.quality, boomingCrops).price;
+      total += getSellPrice(
+        item.cropId,
+        item.quality,
+        boomingCrops,
+        item.premiumTier
+      ).price;
     }
     const count = state.basket.length;
     setState((prev) => ({

@@ -13,7 +13,14 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
-import { CROP_MAP, MAX_PLOTS, QUALITY_MAP } from '../data/catalog';
+import {
+  CROP_MAP,
+  getNextPremiumTierInfo,
+  getPremiumTierInfo,
+  MAX_PLOTS,
+  MAX_PREMIUM_POINTS,
+  QUALITY_MAP,
+} from '../data/catalog';
 import { downgradeQualityRank } from '../lib/gameEngine';
 import { TimePowerInfo } from '../lib/timeCurve';
 import {
@@ -321,6 +328,10 @@ export const FarmTab: React.FC<FarmTabProps> = ({
             const progress = Math.min(1, plot.growthPoints / crop.requiredPoints);
             const percent = Math.floor(progress * 100);
             const isReady = progress >= 1 && farmHealth.status !== 'withered';
+            const premPts = plot.premiumPoints || 0;
+            const premInfo = getPremiumTierInfo(premPts);
+            const nextPrem = getNextPremiumTierInfo(premInfo.tier);
+            const premPct = Math.min(100, Math.round((premPts / MAX_PREMIUM_POINTS) * 100));
             const expectedRank = plot.witherPenalty
               ? downgradeQualityRank(expressiveness.rank)
               : expressiveness.rank;
@@ -332,11 +343,13 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                 className={`rounded-3xl border-2 p-3 flex flex-col justify-between min-h-[212px] shadow-sm transition-all ${
                   farmHealth.status === 'withered'
                     ? 'bg-stone-200/90 border-stone-400 text-stone-700'
-                    : isReady
-                      ? 'bg-gradient-to-b from-amber-50 to-emerald-50 border-emerald-400 shadow-emerald-200/60'
-                      : isNight
-                        ? 'bg-slate-900/80 border-indigo-700/70 text-indigo-50'
-                        : 'bg-gradient-to-b from-amber-50/95 to-orange-50/90 border-amber-300/90 text-stone-800'
+                    : isReady && premInfo.tier >= 3
+                      ? 'bg-gradient-to-b from-amber-50 via-pink-50 to-sky-50 border-amber-400 shadow-amber-200/80'
+                      : isReady
+                        ? 'bg-gradient-to-b from-amber-50 to-emerald-50 border-emerald-400 shadow-emerald-200/60'
+                        : isNight
+                          ? 'bg-slate-900/80 border-indigo-700/70 text-indigo-50'
+                          : 'bg-gradient-to-b from-amber-50/95 to-orange-50/90 border-amber-300/90 text-stone-800'
                 }`}
               >
                 {/* Card Header */}
@@ -349,6 +362,13 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                       >
                         見込み:{expectedQuality.label}
                       </span>
+                      {isReady && premInfo.tier > 0 && (
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-full border ${premInfo.badgeClass}`}
+                        >
+                          {premInfo.label} ×{premInfo.multiplier}
+                        </span>
+                      )}
                       {plot.witherPenalty && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">
                           しおれ-1
@@ -376,34 +396,54 @@ export const FarmTab: React.FC<FarmTabProps> = ({
                     cropId={plot.cropId}
                     progress={progress}
                     health={farmHealth.status}
+                    premiumTier={isReady ? premInfo.tier : 0}
                     isSleeping={isNight && farmHealth.status !== 'withered'}
                     size={80}
                   />
                 </div>
 
-                {/* Growth Bar & Action Button */}
+                {/* Growth Bar & Premium Ripening Bar */}
                 <div className="space-y-1.5">
-                  <div>
-                    <div className="flex justify-between text-[10px] font-bold tabular-nums opacity-80 mb-0.5">
-                      <span>{percent}%</span>
-                      <span>
-                        {Math.floor(plot.growthPoints).toLocaleString()} /{' '}
-                        {crop.requiredPoints.toLocaleString()}pt
-                      </span>
+                  {isReady ? (
+                    <div>
+                      <div className="flex justify-between text-[10px] font-extrabold tabular-nums mb-0.5">
+                        <span className="text-amber-700">
+                          {nextPrem
+                            ? `🎵 熟成中 → ${nextPrem.label}`
+                            : '👑 伝説プレミアム MAX!'}
+                        </span>
+                        <span className="text-stone-600">
+                          {Math.floor(premPts)}/{MAX_PREMIUM_POINTS}
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-amber-100 overflow-hidden border border-amber-300/80">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-400 via-pink-400 to-indigo-400 transition-all duration-300"
+                          style={{ width: `${Math.max(4, premPct)}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2.5 rounded-full bg-stone-200/90 overflow-hidden border border-stone-300/50">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          farmHealth.status === 'withered'
-                            ? 'bg-stone-500'
-                            : isReady
-                              ? 'bg-gradient-to-r from-emerald-400 to-amber-400'
+                  ) : (
+                    <div>
+                      <div className="flex justify-between text-[10px] font-bold tabular-nums opacity-80 mb-0.5">
+                        <span>{percent}%</span>
+                        <span>
+                          {Math.floor(plot.growthPoints).toLocaleString()} /{' '}
+                          {crop.requiredPoints.toLocaleString()}pt
+                        </span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-stone-200/90 overflow-hidden border border-stone-300/50">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            farmHealth.status === 'withered'
+                              ? 'bg-stone-500'
                               : 'bg-gradient-to-r from-lime-400 to-emerald-500'
-                        }`}
-                        style={{ width: `${percent}%` }}
-                      />
+                          }`}
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {farmHealth.status === 'withered' ? (
                     <button

@@ -9,6 +9,16 @@ export type CropId =
 
 export type QualityRank = 'normal' | 'good' | 'premium' | 'master';
 
+export type PremiumTier = 0 | 1 | 2 | 3 | 4;
+
+export interface PremiumTierInfo {
+  tier: PremiumTier;
+  label: string;
+  requiredPoints: number; // extra points after 100% growth
+  multiplier: number;
+  badgeClass: string;
+}
+
 export type HealthStatus = 'healthy' | 'dry' | 'wilted' | 'withered';
 
 export type SkyPhase = 'morning' | 'day' | 'sunset' | 'dusk' | 'night';
@@ -37,6 +47,7 @@ export interface PlotState {
   index: number;
   cropId: CropId | null;
   growthPoints: number;
+  premiumPoints: number; // extra points earned after 100% growth (0..1100)
   hasCompost: boolean; // +10% growth for next crop after clearing withered crop
   hasNutritionDrink: boolean; // x1.5 growth until harvest
   witherPenalty: boolean; // dropped 1 quality rank if it was wilted
@@ -47,6 +58,7 @@ export interface HarvestedItem {
   id: string;
   cropId: CropId;
   quality: QualityRank;
+  premiumTier: PremiumTier;
   harvestedAt: number;
 }
 

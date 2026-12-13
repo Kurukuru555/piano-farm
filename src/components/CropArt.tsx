@@ -1,21 +1,23 @@
 import React from 'react';
-import { CropId, HealthStatus } from '../types/game';
+import { CropId, HealthStatus, PremiumTier } from '../types/game';
 
 interface CropArtProps {
   cropId: CropId;
   progress: number; // 0 to 1
   health: HealthStatus;
+  premiumTier?: PremiumTier;
   isSleeping?: boolean;
   size?: number;
 }
 
 /**
- * Warm illustrated SVG artwork for each crop across growth stages & health states.
+ * Warm illustrated SVG artwork for each crop across growth stages, premium tiers & health states.
  */
 export const CropArt: React.FC<CropArtProps> = ({
   cropId,
   progress,
   health,
+  premiumTier = 0,
   isSleeping = false,
   size = 76,
 }) => {
@@ -98,6 +100,33 @@ export const CropArt: React.FC<CropArtProps> = ({
       }`}
     >
       <g transform={`translate(${40 * (1 - scale)}, ${66 * (1 - scale)}) scale(${scale})`}>
+        {/* Premium Aura Backdrops */}
+        {stage === 3 && premiumTier >= 2 && (
+          <defs>
+            <linearGradient id="cropRainbowRing" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#f43f5e" />
+              <stop offset="33%" stopColor="#facc15" />
+              <stop offset="66%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#6366f1" />
+            </linearGradient>
+          </defs>
+        )}
+        {stage === 3 && premiumTier === 2 && (
+          <circle cx="40" cy="44" r="30" fill="#fef08a" opacity="0.45" />
+        )}
+        {stage === 3 && premiumTier >= 3 && (
+          <circle
+            cx="40"
+            cy="44"
+            r="32"
+            fill="#fef3c7"
+            fillOpacity="0.32"
+            stroke="url(#cropRainbowRing)"
+            strokeWidth={premiumTier === 4 ? '3.5' : '2.5'}
+            strokeDasharray="5 3"
+          />
+        )}
+
         <ellipse cx="40" cy="68" rx="26" ry="6.5" fill="#7c5032" opacity="0.4" />
 
         {cropId === 'radish' && (
@@ -202,6 +231,26 @@ export const CropArt: React.FC<CropArtProps> = ({
           <>
             <circle cx="63" cy="22" r="3" fill="#fef08a" className="animate-ping" />
             <path d="M63 16 L64.5 20.5 L69 22 L64.5 23.5 L63 28 L61.5 23.5 L57 22 L61.5 20.5 Z" fill="#fde047" />
+            {premiumTier >= 1 && (
+              <path d="M16 24 L17.3 27.5 L21 28.8 L17.3 30 L16 33.5 L14.7 30 L11 28.8 L14.7 27.5 Z" fill="#fbbf24" />
+            )}
+            {premiumTier >= 3 && (
+              <text x="64" y="60" fontSize="12" fontWeight="bold" fill="#ec4899">
+                ♪
+              </text>
+            )}
+            {premiumTier === 4 && (
+              <g transform="translate(27, 2)">
+                <path
+                  d="M2 16 L5 5 L11 11 L13 2 L15 11 L21 5 L24 16 Z"
+                  fill="#fbbf24"
+                  stroke="#92400e"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+                <circle cx="13" cy="11.5" r="1.8" fill="#f43f5e" />
+              </g>
+            )}
           </>
         ) : null}
       </g>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Coins, ShoppingBag, TrendingUp } from 'lucide-react';
-import { CROP_MAP, QUALITY_MAP } from '../data/catalog';
+import { CROP_MAP, PREMIUM_TIERS, QUALITY_MAP } from '../data/catalog';
 import { getSellPrice } from '../lib/gameEngine';
 import { CropId, HarvestedItem } from '../types/game';
 import { CropArt } from './CropArt';
@@ -21,7 +21,8 @@ export const MarketTab: React.FC<MarketTabProps> = ({
   onSellAll,
 }) => {
   const totalValue = basket.reduce(
-    (sum, item) => sum + getSellPrice(item.cropId, item.quality, boomingCrops).price,
+    (sum, item) =>
+      sum + getSellPrice(item.cropId, item.quality, boomingCrops, item.premiumTier).price,
     0
   );
 
@@ -91,10 +92,12 @@ export const MarketTab: React.FC<MarketTabProps> = ({
             {basket.map((item) => {
               const crop = CROP_MAP[item.cropId];
               const qInfo = QUALITY_MAP[item.quality];
+              const premInfo = PREMIUM_TIERS[item.premiumTier || 0];
               const { price, isBooming } = getSellPrice(
                 item.cropId,
                 item.quality,
-                boomingCrops
+                boomingCrops,
+                item.premiumTier
               );
 
               return (
@@ -104,7 +107,13 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-12 h-12 rounded-xl bg-white flex items-center justify-center shrink-0 border border-amber-100">
-                      <CropArt cropId={item.cropId} progress={1} health="healthy" size={44} />
+                      <CropArt
+                        cropId={item.cropId}
+                        progress={1}
+                        health="healthy"
+                        premiumTier={item.premiumTier}
+                        size={44}
+                      />
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -116,6 +125,13 @@ export const MarketTab: React.FC<MarketTabProps> = ({
                         >
                           {qInfo.label} ×{qInfo.multiplier.toFixed(1)}
                         </span>
+                        {premInfo.tier > 0 && (
+                          <span
+                            className={`text-[10px] font-black px-1.5 py-0.5 rounded-full border ${premInfo.badgeClass}`}
+                          >
+                            {premInfo.label} ×{premInfo.multiplier}
+                          </span>
+                        )}
                         {isBooming && (
                           <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-500 text-white">
                             高騰 ×1.5

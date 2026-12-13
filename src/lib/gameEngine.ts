@@ -2,6 +2,7 @@ import {
   CROP_MAP,
   CROPS,
   MAX_PLOTS,
+  PREMIUM_TIERS,
   QUALITY_MAP,
   QUALITY_ORDER,
 } from '../data/catalog';
@@ -11,6 +12,7 @@ import {
   GameState,
   HealthStatus,
   PlotState,
+  PremiumTier,
   QualityRank,
 } from '../types/game';
 
@@ -50,6 +52,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     index,
     cropId: index === 0 ? 'radish' : null,
     growthPoints: 0,
+    premiumPoints: 0,
     hasCompost: false,
     hasNutritionDrink: false,
     witherPenalty: false,
@@ -92,10 +95,19 @@ export function loadGameState(): GameState {
       encyclopedia: { ...base.encyclopedia, ...(parsed.encyclopedia || {}) },
       plots:
         parsed.plots && parsed.plots.length === MAX_PLOTS
-          ? parsed.plots
+          ? parsed.plots.map((p, idx) => ({
+              ...base.plots[idx],
+              ...p,
+              premiumPoints: typeof p.premiumPoints === 'number' ? p.premiumPoints : 0,
+            }))
           : base.plots,
       dailyLogs: parsed.dailyLogs || {},
-      basket: Array.isArray(parsed.basket) ? parsed.basket : [],
+      basket: Array.isArray(parsed.basket)
+        ? parsed.basket.map((item) => ({
+            ...item,
+            premiumTier: (item.premiumTier ?? 0) as PremiumTier,
+          }))
+        : [],
       recordings: Array.isArray(parsed.recordings) ? parsed.recordings : [],
       rhythmHistory: Array.isArray(parsed.rhythmHistory) ? parsed.rhythmHistory : [],
       mascotExp: typeof parsed.mascotExp === 'number' ? parsed.mascotExp : 0,
@@ -178,15 +190,18 @@ export function getDailyBoomingCrops(dateKey: string): CropId[] {
 export function getSellPrice(
   cropId: CropId,
   quality: QualityRank,
-  boomingCrops: CropId[]
-): { price: number; isBooming: boolean } {
+  boomingCrops: CropId[],
+  premiumTier: PremiumTier = 0
+): { price: number; isBooming: boolean; premiumMultiplier: number } {
   const crop = CROP_MAP[cropId];
   const qualityMult = QUALITY_MAP[quality].multiplier;
+  const premiumMult = PREMIUM_TIERS[premiumTier]?.multiplier ?? 1.0;
   const isBooming = boomingCrops.includes(cropId);
   const marketMult = isBooming ? 1.5 : 1.0;
   return {
-    price: Math.round(crop.basePrice * qualityMult * marketMult),
+    price: Math.round(crop.basePrice * qualityMult * premiumMult * marketMult),
     isBooming,
+    premiumMultiplier: premiumMult,
   };
 }
 

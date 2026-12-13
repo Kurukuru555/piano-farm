@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Flame, Gamepad2, Heart, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import { playGmDrum } from '../lib/drumSynth';
 import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
 
-type Difficulty = 'easy' | 'normal' | 'challenge';
+type Difficulty = 'easy' | 'normal' | 'challenge' | 'drum';
 
 interface PianoBounceGameProps {
   bleConnected: boolean;
@@ -16,32 +17,85 @@ interface PianoBounceGameProps {
 interface KeyDef {
   midi: number;
   solfege: string;
+  drumLabel: string;
+  drumMidi: number; // GM Drum MIDI note (36..48)
   isBlack: boolean;
   xRatio: number; // 0..1 center X on canvas
   color: string;
+  drumColor: string;
 }
 
 const WHITE_KEYS: KeyDef[] = [
-  { midi: 60, solfege: 'ド', isBlack: false, xRatio: 0.5 / 8, color: '#ef4444' },
-  { midi: 62, solfege: 'レ', isBlack: false, xRatio: 1.5 / 8, color: '#f97316' },
-  { midi: 64, solfege: 'ミ', isBlack: false, xRatio: 2.5 / 8, color: '#eab308' },
-  { midi: 65, solfege: 'ファ', isBlack: false, xRatio: 3.5 / 8, color: '#22c55e' },
-  { midi: 67, solfege: 'ソ', isBlack: false, xRatio: 4.5 / 8, color: '#06b6d4' },
-  { midi: 69, solfege: 'ラ', isBlack: false, xRatio: 5.5 / 8, color: '#3b82f6' },
-  { midi: 71, solfege: 'シ', isBlack: false, xRatio: 6.5 / 8, color: '#8b5cf6' },
-  { midi: 72, solfege: 'ド', isBlack: false, xRatio: 7.5 / 8, color: '#ec4899' },
+  { midi: 60, drumMidi: 36, solfege: 'ド', drumLabel: 'キック', isBlack: false, xRatio: 0.5 / 8, color: '#ef4444', drumColor: '#ef4444' },
+  { midi: 62, drumMidi: 38, solfege: 'レ', drumLabel: 'スネア', isBlack: false, xRatio: 1.5 / 8, color: '#f97316', drumColor: '#f59e0b' },
+  { midi: 64, drumMidi: 40, solfege: 'ミ', drumLabel: 'Eスネ', isBlack: false, xRatio: 2.5 / 8, color: '#eab308', drumColor: '#fb923c' },
+  { midi: 65, drumMidi: 41, solfege: 'ファ', drumLabel: 'Lタム', isBlack: false, xRatio: 3.5 / 8, color: '#22c55e', drumColor: '#a855f7' },
+  { midi: 67, drumMidi: 43, solfege: 'ソ', drumLabel: 'Fタム', isBlack: false, xRatio: 4.5 / 8, color: '#06b6d4', drumColor: '#8b5cf6' },
+  { midi: 69, drumMidi: 45, solfege: 'ラ', drumLabel: 'Mタム', isBlack: false, xRatio: 5.5 / 8, color: '#3b82f6', drumColor: '#6366f1' },
+  { midi: 71, drumMidi: 47, solfege: 'シ', drumLabel: 'Hタム', isBlack: false, xRatio: 6.5 / 8, color: '#8b5cf6', drumColor: '#3b82f6' },
+  { midi: 72, drumMidi: 48, solfege: 'ド', drumLabel: 'クラッシュ', isBlack: false, xRatio: 7.5 / 8, color: '#ec4899', drumColor: '#eab308' },
 ];
 
 const BLACK_KEYS: KeyDef[] = [
-  { midi: 61, solfege: 'ド#', isBlack: true, xRatio: 1 / 8, color: '#fb7185' },
-  { midi: 63, solfege: 'レ#', isBlack: true, xRatio: 2 / 8, color: '#fbbf24' },
-  { midi: 66, solfege: 'ファ#', isBlack: true, xRatio: 4 / 8, color: '#34d399' },
-  { midi: 68, solfege: 'ソ#', isBlack: true, xRatio: 5 / 8, color: '#38bdf8' },
-  { midi: 70, solfege: 'ラ#', isBlack: true, xRatio: 6 / 8, color: '#a78bfa' },
+  { midi: 61, drumMidi: 37, solfege: 'ド#', drumLabel: 'リム', isBlack: true, xRatio: 1 / 8, color: '#fb7185', drumColor: '#f43f5e' },
+  { midi: 63, drumMidi: 39, solfege: 'レ#', drumLabel: 'クラップ', isBlack: true, xRatio: 2 / 8, color: '#fbbf24', drumColor: '#ec4899' },
+  { midi: 66, drumMidi: 42, solfege: 'ファ#', drumLabel: 'HH閉', isBlack: true, xRatio: 4 / 8, color: '#34d399', drumColor: '#06b6d4' },
+  { midi: 68, drumMidi: 44, solfege: 'ソ#', drumLabel: 'HH踏', isBlack: true, xRatio: 5 / 8, color: '#38bdf8', drumColor: '#0ea5e9' },
+  { midi: 70, drumMidi: 46, solfege: 'ラ#', drumLabel: 'HH開', isBlack: true, xRatio: 6 / 8, color: '#a78bfa', drumColor: '#14b8a6' },
 ];
 
 const ALL_KEYS: KeyDef[] = [...WHITE_KEYS, ...BLACK_KEYS];
 const KEY_BY_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.midi, k]));
+const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.drumMidi, k]));
+
+// Musical GM Drum groove patterns (arrays of simultaneous GM MIDI notes per 8th-note step!)
+// 36=Kick(C2), 38=Snare(D2), 42=Closed HH(F#2), 46=Open HH(A#2), 41/45/47=Toms, 48=Crash(C3)
+const DRUM_PATTERNS: number[][][] = [
+  // Pattern 1: Classic 8-beat rock groove
+  [
+    [36, 42],
+    [42],
+    [38, 42],
+    [42],
+    [36, 42],
+    [36, 42],
+    [38, 42],
+    [46],
+  ],
+  // Pattern 2: Driving Pop groove with Crash on 1
+  [
+    [36, 48],
+    [42],
+    [38, 42],
+    [42],
+    [36, 42],
+    [42],
+    [38, 42],
+    [42],
+  ],
+  // Pattern 3: Four-on-the-floor dance beat + Clap/Open HH
+  [
+    [36, 42],
+    [46],
+    [36, 38],
+    [42],
+    [36, 42],
+    [46],
+    [36, 38],
+    [42],
+  ],
+  // Pattern 4: Groovy beat + Tom fill-in!
+  [
+    [36, 42],
+    [42],
+    [38, 42],
+    [42],
+    [47],
+    [45],
+    [41],
+    [36, 48],
+  ],
+];
 
 const DIFFICULTY_CONFIG: Record<
   Difficulty,
@@ -49,31 +103,40 @@ const DIFFICULTY_CONFIG: Record<
 > = {
   easy: {
     label: 'やさしい',
-    desc: '白鍵のみ・ゆっくり',
+    desc: '白鍵・ゆっくり',
     baseSpeed: 115,
     spawnIntervalMs: 1450,
     pool: WHITE_KEYS,
   },
   normal: {
     label: 'ふつう',
-    desc: '白鍵・スピードアップ',
+    desc: '白鍵・速め',
     baseSpeed: 165,
     spawnIntervalMs: 1050,
     pool: WHITE_KEYS,
   },
   challenge: {
     label: 'チャレンジ',
-    desc: '黒鍵あり・本格モード',
+    desc: '黒鍵あり',
     baseSpeed: 185,
     spawnIntervalMs: 980,
+    pool: ALL_KEYS,
+  },
+  drum: {
+    label: '🥁 ドラム',
+    desc: 'GM配列・同時押し',
+    baseSpeed: 145,
+    spawnIntervalMs: 650,
     pool: ALL_KEYS,
   },
 };
 
 interface Ball {
   id: number;
-  midi: number;
-  solfege: string;
+  stepId: number; // shared by simultaneous notes so we can draw a connecting beam
+  midi: number; // Board key midi (60..72) for consistent rendering
+  drumMidi: number; // GM drum note (36..48)
+  label: string;
   color: string;
   x: number; // 0..1 normalized
   y: number; // px
@@ -103,7 +166,7 @@ interface FloatingText {
 const CANVAS_W = 400;
 const CANVAS_H = 340;
 const HIT_LINE_Y = CANVAS_H * 0.86;
-const BOUNCE_TOP_Y = CANVAS_H * 0.68;
+const BOUNCE_TOP_Y = CANVAS_H * 0.67;
 const BOUNCE_BOTTOM_Y = CANVAS_H * 0.97;
 
 export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
@@ -127,6 +190,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const sparksRef = useRef<Spark[]>([]);
   const textsRef = useRef<FloatingText[]>([]);
   const nextBallIdRef = useRef(1);
+  const nextStepIdRef = useRef(1);
+  const drumStepIndexRef = useRef(0);
+  const drumPatternIndexRef = useRef(0);
   const lastSpawnMsRef = useRef(0);
   const lastMissMsRef = useRef(0);
   const scoreRef = useRef(0);
@@ -141,12 +207,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   phaseRef.current = phase;
   difficultyRef.current = difficulty;
 
-  const flashKey = useCallback((midi: number, kind: 'hit' | 'miss' | 'press') => {
-    setLitKeys((prev) => ({ ...prev, [midi]: kind }));
+  const isDrumMode = difficulty === 'drum';
+
+  const flashKey = useCallback((boardMidi: number, kind: 'hit' | 'miss' | 'press') => {
+    setLitKeys((prev) => ({ ...prev, [boardMidi]: kind }));
     window.setTimeout(() => {
       setLitKeys((prev) => {
         const next = { ...prev };
-        delete next[midi];
+        delete next[boardMidi];
         return next;
       });
     }, 220);
@@ -173,6 +241,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     livesRef.current = 3;
     rewardGivenRef.current = false;
     lastSpawnMsRef.current = 0;
+    drumStepIndexRef.current = 0;
+    drumPatternIndexRef.current = 0;
 
     setScore(0);
     setCombo(0);
@@ -184,18 +254,40 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     playSfx('tap');
   }, []);
 
-  // Normalize any 88-key MIDI note into C4..C5 (60..72) so playing in any octave works naturally!
-  const mapIncomingNoteToBoard = useCallback((rawMidi: number): number => {
+  // Maps any incoming MIDI note (real PX-S1100 or onscreen keyboard) to our board C4..C5 (60..72)
+  const mapIncomingNoteToBoard = useCallback((rawMidi: number, drumMode: boolean): number => {
+    if (drumMode) {
+      // Exact GM Drum notes C2(36)..C3(48)
+      if (rawMidi >= 36 && rawMidi <= 48) {
+        return rawMidi + 24; // 36->60, 38->62, 42->66, 46->70, 48->72
+      }
+      // GM Crash Cymbal 1 (C#3=49) -> Crash slot (C3=48 -> 72)
+      if (rawMidi === 49) return 72;
+      // GM Ride Cymbal 1 (D#3=51) -> Open HH slot (A#2=46 -> 70)
+      if (rawMidi === 51) return 70;
+      // Also allow C4..C5 (60..72) directly
+      if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
+      const pc = ((rawMidi % 12) + 12) % 12;
+      return 60 + pc;
+    }
+
     if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
     const pc = ((rawMidi % 12) + 12) % 12;
     return 60 + pc;
   }, []);
 
   const handleKeyInput = useCallback(
-    (rawMidi: number, playAudio: boolean) => {
-      const mapped = mapIncomingNoteToBoard(rawMidi);
-      if (playAudio) {
-        playPreviewTone(mapped, 92, false);
+    (rawMidi: number, velocity: number, fromTouch: boolean) => {
+      const drumMode = difficultyRef.current === 'drum';
+      const mapped = mapIncomingNoteToBoard(rawMidi, drumMode);
+      const keyDef = KEY_BY_MIDI.get(mapped);
+
+      if (drumMode) {
+        // In Drum Mode, ALWAYS play the smartphone GM drum sound!
+        const gmNote = keyDef ? keyDef.drumMidi : 36;
+        playGmDrum(gmNote, velocity);
+      } else if (fromTouch || !bleConnected) {
+        playPreviewTone(mapped, velocity, false);
       }
 
       if (phaseRef.current !== 'playing') {
@@ -203,14 +295,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         return;
       }
 
-      // Find the lowest unbounced ball matching this key (or pitch class for C4/C5 forgiveness)
+      // Find the lowest unbounced ball matching this key
       const candidates = ballsRef.current
         .filter((b) => {
           if (b.bounced) return false;
           if (b.y < BOUNCE_TOP_Y || b.y > BOUNCE_BOTTOM_Y) return false;
           if (b.midi === mapped) return true;
-          // Allow C4 (60) and C5 (72) to match if played from another octave
-          if ((mapped === 60 || mapped === 72) && (b.midi === 60 || b.midi === 72) && rawMidi !== 60 && rawMidi !== 72) {
+          if (
+            !drumMode &&
+            (mapped === 60 || mapped === 72) &&
+            (b.midi === 60 || b.midi === 72) &&
+            rawMidi !== 60 &&
+            rawMidi !== 72
+          ) {
             return true;
           }
           return false;
@@ -219,7 +316,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
       const target = candidates[0];
       if (!target) {
-        // Mistouch is NG! Reset combo and lose 1 life (with 200ms debounce so a single stray press doesn't double-drain)
+        // Mistouch is NG! Reset combo and lose 1 life (with 200ms debounce)
         flashKey(mapped, 'miss');
         const nowPerf = performance.now();
         if (nowPerf - lastMissMsRef.current > 200) {
@@ -228,9 +325,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           livesRef.current -= 1;
           setCombo(0);
           setLives(Math.max(0, livesRef.current));
-          playSfx('error');
+          if (!drumMode) playSfx('error');
 
-          const keyDef = KEY_BY_MIDI.get(mapped);
           const kx = (keyDef ? keyDef.xRatio : 0.5) * CANVAS_W;
           textsRef.current.push({
             x: kx,
@@ -249,7 +345,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
       // Bounce the ball upward with juicy physics!
       const dist = Math.abs(target.y - HIT_LINE_Y);
-      const isPerfect = dist <= 26;
+      const isPerfect = dist <= 28;
       target.bounced = true;
       target.vy = isPerfect ? -560 : -460;
       target.vx = (Math.random() - 0.5) * 190;
@@ -294,18 +390,20 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         life: 1,
       });
 
-      playSfx(isPerfect ? 'coin' : 'plant');
+      // Don't layer SFX over the crisp drum hit in Drum Mode
+      if (!drumMode) {
+        playSfx(isPerfect ? 'coin' : 'plant');
+      }
     },
-    [finishGame, flashKey, mapIncomingNoteToBoard]
+    [bleConnected, finishGame, flashKey, mapIncomingNoteToBoard]
   );
 
   // Subscribe to real-time PX-S1100 / BLE-MIDI / Python Bridge notes
   useEffect(() => {
-    return subscribeNoteOn((note) => {
-      // Don't double-play speaker audio when connected to real piano
-      handleKeyInput(note, !bleConnected);
+    return subscribeNoteOn((note, velocity) => {
+      handleKeyInput(note, velocity, false);
     });
-  }, [bleConnected, handleKeyInput, subscribeNoteOn]);
+  }, [handleKeyInput, subscribeNoteOn]);
 
   // Main 60fps Canvas Game Loop
   useEffect(() => {
@@ -322,25 +420,69 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       if (ctx) {
         // 1. Update physics if playing
         if (phaseRef.current === 'playing') {
-          const cfg = DIFFICULTY_CONFIG[difficultyRef.current];
-          const speedBoost = 1 + Math.min(0.75, bouncedRef.current * 0.015);
-          const interval = Math.max(460, cfg.spawnIntervalMs / speedBoost);
+          const mode = difficultyRef.current;
+          const cfg = DIFFICULTY_CONFIG[mode];
+          const speedBoost =
+            mode === 'drum'
+              ? 1 + Math.min(0.35, bouncedRef.current * 0.005)
+              : 1 + Math.min(0.75, bouncedRef.current * 0.015);
+          const interval = Math.max(380, cfg.spawnIntervalMs / speedBoost);
 
           if (now - lastSpawnMsRef.current >= interval) {
             lastSpawnMsRef.current = now;
-            const chosen = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
-            ballsRef.current.push({
-              id: nextBallIdRef.current++,
-              midi: chosen.midi,
-              solfege: chosen.solfege,
-              color: chosen.color,
-              x: chosen.xRatio,
-              y: -22,
-              vx: 0,
-              vy: cfg.baseSpeed * speedBoost,
-              bounced: false,
-              alpha: 1,
-            });
+            const stepId = nextStepIdRef.current++;
+
+            if (mode === 'drum') {
+              // Spawn a real musical GM drum beat step (often 2 simultaneous balls!)
+              const pattern =
+                DRUM_PATTERNS[drumPatternIndexRef.current % DRUM_PATTERNS.length];
+              const stepNotes = pattern[drumStepIndexRef.current % pattern.length];
+
+              for (const gmNote of stepNotes) {
+                const kDef = KEY_BY_DRUM_MIDI.get(gmNote);
+                if (!kDef) continue;
+                ballsRef.current.push({
+                  id: nextBallIdRef.current++,
+                  stepId,
+                  midi: kDef.midi,
+                  drumMidi: kDef.drumMidi,
+                  label: kDef.drumLabel,
+                  color: kDef.drumColor,
+                  x: kDef.xRatio,
+                  y: -22,
+                  vx: 0,
+                  vy: cfg.baseSpeed * speedBoost,
+                  bounced: false,
+                  alpha: 1,
+                });
+              }
+
+              drumStepIndexRef.current += 1;
+              if (drumStepIndexRef.current >= pattern.length) {
+                drumStepIndexRef.current = 0;
+                // Cycle through groove patterns every 2 bars
+                if (nextStepIdRef.current % 16 === 0) {
+                  drumPatternIndexRef.current =
+                    (drumPatternIndexRef.current + 1) % DRUM_PATTERNS.length;
+                }
+              }
+            } else {
+              const chosen = cfg.pool[Math.floor(Math.random() * cfg.pool.length)];
+              ballsRef.current.push({
+                id: nextBallIdRef.current++,
+                stepId,
+                midi: chosen.midi,
+                drumMidi: chosen.drumMidi,
+                label: chosen.solfege,
+                color: chosen.color,
+                x: chosen.xRatio,
+                y: -22,
+                vx: 0,
+                vy: cfg.baseSpeed * speedBoost,
+                bounced: false,
+                alpha: 1,
+              });
+            }
           }
 
           const nextBalls: Ball[] = [];
@@ -348,7 +490,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             if (b.bounced) {
               b.x += (b.vx * dt) / CANVAS_W;
               b.y += b.vy * dt;
-              b.vy += 420 * dt; // playful arc gravity
+              b.vy += 420 * dt;
               b.alpha -= dt * 1.45;
               if (b.alpha > 0.05 && b.y > -60) {
                 nextBalls.push(b);
@@ -356,7 +498,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             } else {
               b.y += b.vy * dt;
               if (b.y > CANVAS_H + 18) {
-                // Missed ball!
                 comboRef.current = 0;
                 livesRef.current -= 1;
                 setCombo(0);
@@ -401,13 +542,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
         // 2. Render background
         const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-        bgGrad.addColorStop(0, '#1e1b4b');
-        bgGrad.addColorStop(0.7, '#312e81');
-        bgGrad.addColorStop(1, '#064e3b');
+        if (difficultyRef.current === 'drum') {
+          bgGrad.addColorStop(0, '#0f172a');
+          bgGrad.addColorStop(0.7, '#3b0764');
+          bgGrad.addColorStop(1, '#7c2d12');
+        } else {
+          bgGrad.addColorStop(0, '#1e1b4b');
+          bgGrad.addColorStop(0.7, '#312e81');
+          bgGrad.addColorStop(1, '#064e3b');
+        }
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-        // Vertical lane guides aligned with white keys
+        // Vertical lane guides
         ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.lineWidth = 1;
         for (let i = 1; i < 8; i++) {
@@ -419,12 +566,15 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         }
 
         // Bounce Zone Glow Band
-        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        ctx.fillStyle =
+          difficultyRef.current === 'drum'
+            ? 'rgba(251, 191, 36, 0.16)'
+            : 'rgba(16, 185, 129, 0.16)';
         ctx.fillRect(0, BOUNCE_TOP_Y, CANVAS_W, BOUNCE_BOTTOM_Y - BOUNCE_TOP_Y);
 
         // Hit Line
         ctx.save();
-        ctx.strokeStyle = '#34d399';
+        ctx.strokeStyle = difficultyRef.current === 'drum' ? '#fbbf24' : '#34d399';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
@@ -433,11 +583,41 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        // Small "跳ね返しライン" label
-        ctx.fillStyle = 'rgba(167, 243, 208, 0.75)';
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.78)';
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText('▲ ここで鍵盤を弾いてはねかえす！', CANVAS_W - 8, HIT_LINE_Y - 6);
+        ctx.fillText(
+          difficultyRef.current === 'drum'
+            ? '▲ 同時押しOK！ここでビートを刻もう！'
+            : '▲ ここで鍵盤を弾いてはねかえす！',
+          CANVAS_W - 8,
+          HIT_LINE_Y - 6
+        );
+
+        // Draw horizontal glowing beam connecting simultaneous drum balls!
+        const unbouncedByStep = new Map<number, Ball[]>();
+        for (const b of ballsRef.current) {
+          if (b.bounced) continue;
+          const list = unbouncedByStep.get(b.stepId) || [];
+          list.push(b);
+          unbouncedByStep.set(b.stepId, list);
+        }
+        for (const group of unbouncedByStep.values()) {
+          if (group.length >= 2) {
+            const xs = group.map((g) => g.x * CANVAS_W);
+            const minX = Math.min(...xs);
+            const maxX = Math.max(...xs);
+            const avgY = group[0].y;
+            ctx.save();
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(minX, avgY);
+            ctx.lineTo(maxX, avgY);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
 
         // Draw Balls
         for (const b of ballsRef.current) {
@@ -449,7 +629,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, b.alpha));
 
-          // Glow ring when inside bounce zone
           if (inZone) {
             ctx.beginPath();
             ctx.arc(px, py, radius + 5, 0, Math.PI * 2);
@@ -457,7 +636,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             ctx.fill();
           }
 
-          // Main sphere
           ctx.beginPath();
           ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.fillStyle = b.color;
@@ -466,18 +644,16 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.strokeStyle = '#ffffff';
           ctx.stroke();
 
-          // Gloss highlight
           ctx.beginPath();
           ctx.arc(px - 5, py - 6, 4.5, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(255,255,255,0.45)';
           ctx.fill();
 
-          // Solfege label
           ctx.fillStyle = '#ffffff';
-          ctx.font = '900 12px sans-serif';
+          ctx.font = b.label.length >= 4 ? '900 8.5px sans-serif' : '900 10.5px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(b.solfege, px, py + 1);
+          ctx.fillText(b.label, px, py + 1);
           ctx.restore();
         }
 
@@ -511,20 +687,29 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [finishGame]);
 
-  const activeKeyDefs = KEY_BY_MIDI;
-  void activeKeyDefs;
-
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2.5">
       <div className="w-full max-w-md rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[95dvh]">
         {/* Top Bar */}
-        <div className="px-3.5 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white flex items-center justify-between">
+        <div
+          className={`px-3.5 py-2.5 text-white flex items-center justify-between ${
+            isDrumMode
+              ? 'bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600'
+              : 'bg-gradient-to-r from-indigo-600 to-purple-600'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <Gamepad2 className="w-5 h-5 text-amber-300" />
+            <Gamepad2 className="w-5 h-5 text-amber-200" />
             <div>
-              <h2 className="text-sm font-black leading-tight">ぴあのポン！おんぷ玉はねかえし</h2>
-              <div className="text-[10px] text-indigo-100">
-                {bleConnected ? '🎹 PX-S1100 鍵盤でプレイOK！' : '📱 画面鍵盤タップでプレイ中'}
+              <h2 className="text-sm font-black leading-tight">
+                {isDrumMode ? 'ぴあのポン！🥁 GMドラムモード' : 'ぴあのポン！おんぷ玉はねかえし'}
+              </h2>
+              <div className="text-[10px] text-amber-100">
+                {isDrumMode
+                  ? '📱 スマホドラム音源（GM配列 C2=キック / D2=スネア / F#2=HH）'
+                  : bleConnected
+                    ? '🎹 PX-S1100 鍵盤でプレイOK！'
+                    : '📱 画面鍵盤タップでプレイ中'}
               </div>
             </div>
           </div>
@@ -583,17 +768,20 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
           {/* Ready Overlay */}
           {phase === 'ready' && (
-            <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
+            <div className="absolute inset-0 bg-slate-950/78 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
               <div className="text-lg font-black text-amber-300">
-                落ちてくるおんぷ玉をはねかえそう！
+                {isDrumMode
+                  ? '🥁 鍵盤でビートを刻もう（GM配列）！'
+                  : '落ちてくるおんぷ玉をはねかえそう！'}
               </div>
               <p className="text-xs text-slate-200 max-w-xs leading-relaxed">
-                玉が緑のラインに来たら、同じ音の鍵盤を弾いてね！
-                ちがう鍵盤や早押し（ミスタッチ）はNGでライフが減るよ🎹✨
+                {isDrumMode
+                  ? '黄色い線でつながった玉は同時押し！スマホから本物のドラム音が鳴るよ（PX-S1100はC2〜C3またはC4〜C5で反応）'
+                  : '玉が緑のラインに来たら、同じ音の鍵盤を弾いてね！ちがう鍵盤や早押し（ミスタッチ）はNGでライフが減るよ🎹✨'}
               </p>
 
-              <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
-                {(['easy', 'normal', 'challenge'] as Difficulty[]).map((d) => (
+              <div className="grid grid-cols-2 gap-1.5 w-full max-w-xs">
+                {(['easy', 'normal', 'challenge', 'drum'] as Difficulty[]).map((d) => (
                   <button
                     key={d}
                     type="button"
@@ -603,7 +791,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     }}
                     className={`rounded-xl p-2 border text-center transition-all ${
                       difficulty === d
-                        ? 'bg-amber-400 text-amber-950 border-amber-300 font-black'
+                        ? d === 'drum'
+                          ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 border-amber-200 font-black'
+                          : 'bg-amber-400 text-amber-950 border-amber-300 font-black'
                         : 'bg-slate-800/90 text-slate-200 border-slate-700 font-bold'
                     }`}
                   >
@@ -662,17 +852,24 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold active:scale-95"
+                  onClick={() => setPhase('ready')}
+                  className="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 text-xs font-black active:scale-95"
                 >
-                  農園へ戻る
+                  モード変更
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold active:scale-95"
+                >
+                  戻る
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Interactive Piano Keyboard (C4..C5) */}
+        {/* Interactive Piano / GM Drum Keyboard */}
         <div className="relative h-28 bg-stone-800 p-1 select-none touch-manipulation">
           <div className="grid grid-cols-8 gap-[2px] h-full">
             {WHITE_KEYS.map((k) => {
@@ -683,9 +880,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   type="button"
                   onPointerDown={(e) => {
                     e.preventDefault();
-                    handleKeyInput(k.midi, true);
+                    handleKeyInput(isDrumMode ? k.drumMidi : k.midi, 105, true);
                   }}
-                  className={`h-full rounded-b-xl flex flex-col items-center justify-end pb-2 transition-all font-black text-xs border-b-4 ${
+                  className={`h-full rounded-b-xl flex flex-col items-center justify-end pb-1.5 transition-all font-black border-b-4 ${
+                    isDrumMode ? 'text-[9px]' : 'text-xs'
+                  } ${
                     state === 'hit'
                       ? 'bg-emerald-300 border-emerald-500 text-emerald-950 scale-[0.97]'
                       : state === 'miss'
@@ -697,9 +896,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 >
                   <span
                     className="w-2.5 h-2.5 rounded-full mb-1"
-                    style={{ backgroundColor: k.color }}
+                    style={{ backgroundColor: isDrumMode ? k.drumColor : k.color }}
                   />
-                  <span>{k.solfege}</span>
+                  <span className="leading-tight text-center">
+                    {isDrumMode ? k.drumLabel : k.solfege}
+                  </span>
                 </button>
               );
             })}
@@ -708,28 +909,30 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           {/* Black Keys Overlay */}
           {BLACK_KEYS.map((bk) => {
             const state = litKeys[bk.midi];
-            const showLabel = difficulty === 'challenge';
+            const showLabel = difficulty === 'challenge' || isDrumMode;
             return (
               <button
                 key={bk.midi}
                 type="button"
-                aria-label={bk.solfege}
+                aria-label={isDrumMode ? bk.drumLabel : bk.solfege}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  handleKeyInput(bk.midi, true);
+                  handleKeyInput(isDrumMode ? bk.drumMidi : bk.midi, 105, true);
                 }}
                 style={{ left: `calc(${bk.xRatio * 100}% - 4.4%)`, width: '8.8%' }}
-                className={`absolute top-1 h-[56%] rounded-b-lg border border-stone-700 z-10 flex items-end justify-center pb-1 text-[9px] font-black transition-all ${
+                className={`absolute top-1 h-[56%] rounded-b-lg border border-stone-700 z-10 flex items-end justify-center pb-1 font-black transition-all ${
+                  isDrumMode ? 'text-[7.5px]' : 'text-[9px]'
+                } ${
                   state === 'hit'
                     ? 'bg-emerald-500 text-white scale-95'
                     : state === 'miss'
                       ? 'bg-rose-500 text-white scale-95'
                       : state === 'press'
                         ? 'bg-amber-500 text-stone-950'
-                        : 'bg-stone-900 text-stone-300 active:bg-stone-700'
+                        : 'bg-stone-900 text-stone-200 active:bg-stone-700'
                 }`}
               >
-                {showLabel ? bk.solfege : ''}
+                {showLabel ? (isDrumMode ? bk.drumLabel : bk.solfege) : ''}
               </button>
             );
           })}

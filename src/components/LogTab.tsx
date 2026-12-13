@@ -20,20 +20,18 @@ import {
   PLAYBACK_TONES,
   PlaybackToneId,
 } from '../lib/midiRecorder';
-import { HandFilter, OutputTarget } from '../lib/scorePlayer';
 import {
   DailyPracticeLog,
   EncyclopediaEntry,
   ExpressivenessBreakdown,
   CropId,
   MetronomeSessionResult,
+  OutputTarget,
   PracticeRecording,
-  SavedScore,
 } from '../types/game';
 import { CropArt } from './CropArt';
 import { MascotArt } from './MascotArt';
 import { PracticeCalendar } from './PracticeCalendar';
-import { ScorePanel } from './ScorePanel';
 
 interface LogTabProps {
   todayLog: DailyPracticeLog;
@@ -51,28 +49,11 @@ interface LogTabProps {
   playbackTone: PlaybackToneId;
   recordingOutputTarget: OutputTarget;
   bleConnected: boolean;
-  scores: SavedScore[];
-  playingScoreId: string | null;
-  scorePlayProgress: { ratio: number; currentMeasure: number };
   onChangePlaybackTone: (tone: PlaybackToneId) => void;
   onChangeRecordingOutputTarget: (target: OutputTarget) => void;
   onPlayRecording: (id: string) => void;
   onDeleteRecording: (id: string) => void;
   onRenameRecording: (id: string, title: string) => void;
-  onAddOrUpdateScore: (score: SavedScore) => void;
-  onDeleteScore: (id: string) => void;
-  onPlayScore: (
-    score: SavedScore,
-    opts: {
-      speedRatio: number;
-      handFilter: HandFilter;
-      startMeasure: number;
-      endMeasure: number;
-      loop: boolean;
-      outputTarget: OutputTarget;
-    }
-  ) => void;
-  onStopScore: () => void;
   onResetData: () => void;
 }
 
@@ -99,18 +80,11 @@ export const LogTab: React.FC<LogTabProps> = ({
   playbackTone,
   recordingOutputTarget,
   bleConnected,
-  scores,
-  playingScoreId,
-  scorePlayProgress,
   onChangePlaybackTone,
   onChangeRecordingOutputTarget,
   onPlayRecording,
   onDeleteRecording,
   onRenameRecording,
-  onAddOrUpdateScore,
-  onDeleteScore,
-  onPlayScore,
-  onStopScore,
   onResetData,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -203,18 +177,6 @@ export const LogTab: React.FC<LogTabProps> = ({
         dailyLogs={dailyLogs}
         todayKey={todayKey}
         streakDays={streakDays}
-      />
-
-      {/* Sheet Music OCR & PX-S1100 Demo Playback */}
-      <ScorePanel
-        scores={scores}
-        bleConnected={bleConnected}
-        playingScoreId={playingScoreId}
-        scorePlayProgress={scorePlayProgress}
-        onAddOrUpdateScore={onAddOrUpdateScore}
-        onDeleteScore={onDeleteScore}
-        onPlayScore={onPlayScore}
-        onStopScore={onStopScore}
       />
 
       {/* MIDI Performance Recordings Library */}

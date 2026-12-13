@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Repeat,
+  RotateCw,
   Square,
   Trash2,
   Upload,
@@ -53,7 +54,9 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
 }) => {
   const [apiKey, setApiKey] = useState<string>(() => loadGeminiApiKey());
   const [showKeyBox, setShowKeyBox] = useState(false);
-  const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
+  const [queuedPages, setQueuedPages] = useState<
+    Array<{ file: File; previewUrl: string; rotation: number }>
+  >([]);
   const [customTitle, setCustomTitle] = useState('');
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
@@ -92,10 +95,30 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
   const handleAddPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files || []);
     if (picked.length > 0) {
-      setQueuedFiles((prev) => [...prev, ...picked].slice(0, 8));
+      const items = picked.map((file) => ({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        rotation: 0,
+      }));
+      setQueuedPages((prev) => [...prev, ...items].slice(0, 8));
       setErrorMsg(null);
     }
     e.target.value = '';
+  };
+
+  const handleRotatePage = (idx: number) => {
+    playSfx('tap');
+    setQueuedPages((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, rotation: (p.rotation + 90) % 360 } : p))
+    );
+  };
+
+  const handleRemovePage = (idx: number) => {
+    setQueuedPages((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
   };
 
   const handleRunOcr = async () => {
@@ -105,7 +128,7 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
       setErrorMsg('先に親御さんの Gemini API キーを設定欄に入力してください。');
       return;
     }
-    if (queuedFiles.length === 0) {
+    if (queuedPages.length === 0) {
       setErrorMsg('楽譜の写真を1枚以上追加してください。');
       return;
     }
@@ -114,7 +137,8 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
     try {
       const result = await ocrScorePagesWithGemini({
         apiKey,
-        files: queuedFiles,
+        files: queuedPages.map((p) => p.file),
+        rotations: queuedPages.map((p) => p.rotation),
         customTitle: appendTarget ? undefined : customTitle,
         appendTo: appendTarget || undefined,
         onProgress: (_p, _t, msg) => setOcrStatus(msg),
@@ -123,7 +147,8 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
       setSelectedScoreId(result.id);
       setStartMeasure(1);
       setEndMeasure(result.totalMeasures);
-      setQueuedFiles([]);
+      queuedPages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      setQueuedPages([]);
       setCustomTitle('');
       setAppendTarget(null);
       setOcrStatus(null);
@@ -288,8 +313,8 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
           className="hidden"
         />
 
-        {/* Queued Pages Preview */}
-        {queuedFiles.length > 0 && (
+        {/* Queued Pages Preview with 90° Rotate Button */}
+        {queuedPages.length > 0 && (
           <div className="pt-1 space-y-2">
             {!appendTarget && (
               <input
@@ -300,24 +325,48 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
                 className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold"
               />
             )}
-            <div className="space-y-1">
-              {queuedFiles.map((f, idx) => (
+            <div className="space-y-1.5">
+              {queuedPages.map((p, idx) => (
                 <div
-                  key={`${f.name}-${idx}`}
-                  className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1 text-[11px] border border-indigo-100"
+                  key={`${p.file.name}-${idx}`}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-white p-1.5 text-[11px] border border-indigo-100"
                 >
-                  <span className="font-bold text-stone-700 truncate">
-                    P.{idx + 1}: {f.name}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setQueuedFiles((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="text-rose-500 hover:text-rose-700 p-0.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-11 h-11 rounded-lg bg-stone-100 overflow-hidden flex items-center justify-center shrink-0 border border-stone-200">
+                      <img
+                        src={p.previewUrl}
+                        alt={`P.${idx + 1}`}
+                        className="w-full h-full object-contain transition-transform duration-200"
+                        style={{ transform: `rotate(${p.rotation}deg)` }}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-stone-800 truncate">
+                        P.{idx + 1}: {p.file.name}
+                      </div>
+                      <div className="text-[10px] text-stone-500">
+                        回転: {p.rotation}°（横向き・逆さOK）
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      title="90°回転"
+                      onClick={() => handleRotatePage(idx)}
+                      className="px-2 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-extrabold flex items-center gap-0.5 active:scale-95"
+                    >
+                      <RotateCw className="w-3 h-3" />
+                      回転
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePage(idx)}
+                      className="text-rose-500 hover:text-rose-700 p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -336,7 +385,7 @@ export const ScorePanel: React.FC<ScorePanelProps> = ({
               ) : (
                 <>
                   <FileMusic className="w-4 h-4" />
-                  {queuedFiles.length}ページをAI解析して保存
+                  {queuedPages.length}ページをAI解析して保存
                 </>
               )}
             </button>

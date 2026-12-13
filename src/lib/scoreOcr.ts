@@ -22,14 +22,19 @@ export function saveGeminiApiKey(key: string): void {
 }
 
 /**
- * Resizes and compresses a smartphone sheet-music photo to a crisp JPEG base64 string.
+ * Resizes, optionally rotates (0/90/180/270 deg), and compresses a sheet-music photo to crisp JPEG base64.
  */
-async function fileToOptimizedBase64(file: File): Promise<{ base64: string; mimeType: string }> {
+async function fileToOptimizedBase64(
+  file: File,
+  rotationDeg = 0
+): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);
     img.onload = () => {
       try {
+        const rot = ((rotationDeg % 360) + 360) % 360;
+        const swapDims = rot === 90 || rot === 270;
         const maxDim = 2048;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
@@ -38,13 +43,17 @@ async function fileToOptimizedBase64(file: File): Promise<{ base64: string; mime
           height = Math.round(height * ratio);
         }
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = swapDims ? height : width;
+        canvas.height = swapDims ? width : height;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas context unavailable');
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -width / 2, -height / 2, width, height);
+
         const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
         const base64 = dataUrl.split(',')[1] || '';
         resolve({ base64, mimeType: 'image/jpeg' });
@@ -123,11 +132,12 @@ function formatGeminiError(err: unknown): string {
 export async function ocrScorePagesWithGemini(params: {
   apiKey: string;
   files: File[];
+  rotations?: number[];
   customTitle?: string;
   appendTo?: SavedScore;
   onProgress?: (pageNumber: number, totalPages: number, status: string) => void;
 }): Promise<SavedScore> {
-  const { apiKey, files, customTitle, appendTo, onProgress } = params;
+  const { apiKey, files, rotations, customTitle, appendTo, onProgress } = params;
   if (!apiKey.trim()) {
     throw new Error('Gemini APIキーを設定欄に入力してください。');
   }
@@ -155,7 +165,10 @@ export async function ocrScorePagesWithGemini(params: {
       `ページ ${idx + 1}/${files.length} を解析中…（音符を読み取っています）`
     );
 
-    const { base64, mimeType } = await fileToOptimizedBase64(files[idx]);
+    const { base64, mimeType } = await fileToOptimizedBase64(
+      files[idx],
+      rotations?.[idx] || 0
+    );
 
     const continuityContext =
       pageNum > 1
@@ -164,6 +177,7 @@ export async function ocrScorePagesWithGemini(params: {
 
     const basePrompt = [
       'You are an expert Optical Music Recognition (OMR) pianist and score transcriber.',
+      'ORIENTATION: The photo may be rotated 90, 180, or 270 degrees (sideways or upside-down). First identify the true upright orientation using the treble/bass clefs and title text so staff lines run horizontally left-to-right, then read the music in that upright orientation.',
       continuityContext,
       'IMPORTANT: Read EVERY staff system on this sheet music image from top to bottom, and EVERY measure from left to right.',
       'Transcribe ALL playable notes in ALL measures for BOTH Right Hand ("R", treble staff) and Left Hand ("L", bass staff). A full piano page usually contains 80 to 500+ notes — NEVER stop after 1 measure or output a sample!',

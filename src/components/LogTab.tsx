@@ -32,10 +32,13 @@ import {
 } from '../types/game';
 import { CropArt } from './CropArt';
 import { MascotArt } from './MascotArt';
+import { PracticeCalendar } from './PracticeCalendar';
 import { ScorePanel } from './ScorePanel';
 
 interface LogTabProps {
   todayLog: DailyPracticeLog;
+  todayKey: string;
+  dailyLogs: Record<string, DailyPracticeLog>;
   totalKeystrokes: number;
   streakDays: number;
   expressiveness: ExpressivenessBreakdown;
@@ -82,6 +85,8 @@ function formatDuration(ms: number): string {
 
 export const LogTab: React.FC<LogTabProps> = ({
   todayLog,
+  todayKey,
+  dailyLogs,
   totalKeystrokes,
   streakDays,
   expressiveness,
@@ -192,6 +197,13 @@ export const LogTab: React.FC<LogTabProps> = ({
           <span>連続練習: {streakDays}日</span>
         </div>
       </div>
+
+      {/* Monthly Practice Stamp Calendar & 7-day Chart */}
+      <PracticeCalendar
+        dailyLogs={dailyLogs}
+        todayKey={todayKey}
+        streakDays={streakDays}
+      />
 
       {/* Sheet Music OCR & PX-S1100 Demo Playback */}
       <ScorePanel

@@ -186,6 +186,8 @@ export default function App() {
           {activeTab === 'log' && (
             <LogTab
               todayLog={farm.todayLog}
+              todayKey={farm.todayKey}
+              dailyLogs={farm.state.dailyLogs}
               totalKeystrokes={farm.state.totalKeystrokes}
               streakDays={farm.state.streakDays}
               expressiveness={farm.expressiveness}

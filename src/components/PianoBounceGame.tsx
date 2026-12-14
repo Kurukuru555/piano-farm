@@ -480,10 +480,16 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       let totalBeats = 0;
       for (const step of song.steps) {
         const stepStartMs = cursorMs;
-        const stepDurMs = Math.max(140, beatMs * step.beats * 0.9);
+        const stepDurMs = Math.max(80, beatMs * step.beats * 0.9);
         const midiList = getStepNotesForHand(step, activeHand);
+        const oppList =
+          song.difficulty === 'master' && accompanimentOnRef.current && activeHand !== 'both'
+            ? activeHand === 'right'
+              ? step.lh || []
+              : step.rh || []
+            : [];
 
-        if (midiList.length > 0) {
+        if (midiList.length > 0 || oppList.length > 0) {
           const tOn = window.setTimeout(() => {
             if (token !== demoTokenRef.current) return;
             for (const m of midiList) {
@@ -495,13 +501,22 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 playPreviewTone(m, 90, false);
               }
             }
+            // Authentic opposite-hand piano accompaniment from the Mutopia score!
+            for (const m of oppList) {
+              if (sendMidi) {
+                demoActiveNotesRef.current.add(m);
+                sendMidi([0x90, m, 58]);
+              } else {
+                playPreviewTone(m, 58, false);
+              }
+            }
           }, stepStartMs);
           demoTimersRef.current.push(tOn);
 
           if (sendMidi) {
             const tOff = window.setTimeout(() => {
               if (token !== demoTokenRef.current) return;
-              for (const m of midiList) {
+              for (const m of [...midiList, ...oppList]) {
                 demoActiveNotesRef.current.delete(m);
                 sendMidi([0x80, m, 0]);
               }
@@ -514,8 +529,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         totalBeats += step.beats;
       }
 
-      // Schedule matching accompaniment beats if enabled
-      if (accompanimentOnRef.current) {
+      // Schedule synthetic chord accompaniment for non-Master melody songs
+      if (accompanimentOnRef.current && song.difficulty !== 'master') {
         const beatCount = Math.ceil(totalBeats);
         for (let b = 0; b < beatCount; b++) {
           const tAcc = window.setTimeout(() => {
@@ -886,8 +901,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 setCountInNum((prev) => (prev !== null ? null : prev));
               }
 
-              // 2. Fire beat-locked song accompaniment if enabled (from Beat 0 until lap completes)
-              if (accompanimentOnRef.current && now >= hitZeroMs) {
+              // 2. Fire beat-locked song accompaniment if enabled (non-Master songs; Master uses real opposite hand!)
+              if (accompanimentOnRef.current && song.difficulty !== 'master' && now >= hitZeroMs) {
                 const targetBeatAt = hitZeroMs + accompBeatIdxRef.current * beatMs;
                 if (now >= targetBeatAt) {
                   playAccompanimentBeat(song.id, accompBeatIdxRef.current, beatMs / 1000);
@@ -946,13 +961,34 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     });
                   }
 
+                  // For Master single-hand practice with Accompaniment ON, play the real opposite hand right as it arrives!
+                  if (
+                    song.difficulty === 'master' &&
+                    accompanimentOnRef.current &&
+                    activeHand !== 'both'
+                  ) {
+                    const oppNotes = activeHand === 'right' ? step.lh || [] : step.rh || [];
+                    if (oppNotes.length > 0) {
+                      const vyNow = Math.max(40, song.baseFallSpeed * currentTempo * hScale);
+                      const arriveMs = ((hitLineY + 18) / vyNow) * 1000;
+                      const tid = window.setTimeout(() => {
+                        if (phaseRef.current !== 'playing') return;
+                        for (const m of oppNotes) {
+                          playPreviewTone(m, 58, false);
+                        }
+                      }, arriveMs);
+                      demoTimersRef.current.push(tid);
+                    }
+                  }
+
                   melodyStepIdxRef.current += 1;
                   setSongStepProgress(melodyStepIdxRef.current);
 
                   if (melodyStepIdxRef.current >= song.steps.length) {
                     awaitingLapEndRef.current = true;
                   } else {
-                    nextBallSpawnAtMsRef.current += Math.max(180, beatMs * step.beats);
+                    // Preserve exact 16th-note / triplet rhythm without 180ms floor distortion!
+                    nextBallSpawnAtMsRef.current += Math.max(40, beatMs * step.beats);
                   }
                 }
               }

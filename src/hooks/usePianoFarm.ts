@@ -926,6 +926,15 @@ export function usePianoFarm() {
     [bleConnected, playbackTone, playingRecordingId, recordingOutputTarget, state.recordings, stopPlayback]
   );
 
+  const sendBleMidi = useCallback(
+    (bytes: number[]) => {
+      if (bleConnected && bleConnectionRef.current) {
+        bleConnectionRef.current.sendMidi(bytes);
+      }
+    },
+    [bleConnected]
+  );
+
   const stopPinomaruSong = useCallback(() => {
     pinomaruPlayerRef.current?.stop();
     setPlayingPinomaruStage(null);
@@ -1680,5 +1689,6 @@ export function usePianoFarm() {
     pinomaruSongProgress,
     playPinomaruSong,
     stopPinomaruSong,
+    sendBleMidi,
   };
 }

@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Square,
   Trophy,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -19,7 +20,11 @@ import {
 import { useForcedLandscape } from '../hooks/useForcedLandscape';
 import { playAccompanimentBeat, playDrumStick } from '../lib/bounceAccompaniment';
 import { playGmDrum } from '../lib/drumSynth';
-import { ensureGrandPianoLoaded, isGrandPianoReady } from '../lib/grandPiano';
+import {
+  ensureGrandPianoLoaded,
+  isGrandPianoReady,
+  stopGrandPiano,
+} from '../lib/grandPiano';
 import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
 
@@ -30,6 +35,7 @@ interface PianoBounceGameProps {
   bleConnected: boolean;
   highScore: number;
   subscribeNoteOn: (listener: (note: number, velocity: number) => void) => () => void;
+  sendMidi?: (bytes: number[]) => void;
   onFinishScore: (score: number) => void;
   onClose: () => void;
 }
@@ -266,6 +272,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   bleConnected,
   highScore,
   subscribeNoteOn,
+  sendMidi,
   onFinishScore,
   onClose,
 }) => {
@@ -277,6 +284,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [startTempo, setStartTempo] = useState<number>(0.75);
   const [accompanimentOn, setAccompanimentOn] = useState<boolean>(true);
   const [countInNum, setCountInNum] = useState<number | null>(null);
+  const [playingDemoSongId, setPlayingDemoSongId] = useState<string | null>(null);
 
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
@@ -342,6 +350,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const accompBeatIdxRef = useRef(0);
   const nextBallSpawnAtMsRef = useRef(0);
 
+  // Demo playback refs
+  const demoTokenRef = useRef(0);
+  const demoTimersRef = useRef<number[]>([]);
+  const demoActiveNotesRef = useRef<Set<number>>(new Set());
+
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
@@ -388,8 +401,112 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     }
   }, [onFinishScore]);
 
+  const stopDemo = useCallback(() => {
+    demoTokenRef.current += 1;
+    for (const id of demoTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    demoTimersRef.current = [];
+    if (sendMidi) {
+      for (const n of demoActiveNotesRef.current) {
+        sendMidi([0x80, n, 0]);
+      }
+    }
+    demoActiveNotesRef.current.clear();
+    stopGrandPiano();
+    setPlayingDemoSongId(null);
+  }, [sendMidi]);
+
+  useEffect(() => {
+    return () => {
+      stopDemo();
+    };
+  }, [stopDemo]);
+
+  const toggleDemo = useCallback(
+    async (song: BounceSong) => {
+      if (playingDemoSongId === song.id) {
+        stopDemo();
+        return;
+      }
+
+      stopDemo();
+      setSelectedSongId(song.id);
+      songRef.current = song;
+
+      const token = ++demoTokenRef.current;
+
+      if (!sendMidi && !isGrandPianoReady()) {
+        setAudioLoading(true);
+        await ensureGrandPianoLoaded(8000);
+        setAudioLoading(false);
+        if (token !== demoTokenRef.current) return;
+      }
+
+      setPlayingDemoSongId(song.id);
+      const beatMs = Math.max(220, song.baseBeatMs / startTempoRef.current);
+
+      // Schedule melody notes + live keyboard highlights
+      let cursorMs = 120;
+      let totalBeats = 0;
+      for (const step of song.steps) {
+        const stepStartMs = cursorMs;
+        const stepDurMs = Math.max(140, beatMs * step.beats * 0.9);
+        const midiList = Array.isArray(step.midi) ? step.midi : [step.midi];
+
+        const tOn = window.setTimeout(() => {
+          if (token !== demoTokenRef.current) return;
+          for (const m of midiList) {
+            flashKey(m, 'hit');
+            if (sendMidi) {
+              demoActiveNotesRef.current.add(m);
+              sendMidi([0x90, m, 90]);
+            } else {
+              playPreviewTone(m, 90, false);
+            }
+          }
+        }, stepStartMs);
+        demoTimersRef.current.push(tOn);
+
+        if (sendMidi) {
+          const tOff = window.setTimeout(() => {
+            if (token !== demoTokenRef.current) return;
+            for (const m of midiList) {
+              demoActiveNotesRef.current.delete(m);
+              sendMidi([0x80, m, 0]);
+            }
+          }, stepStartMs + stepDurMs);
+          demoTimersRef.current.push(tOff);
+        }
+
+        cursorMs += beatMs * step.beats;
+        totalBeats += step.beats;
+      }
+
+      // Schedule matching accompaniment beats if enabled
+      if (accompanimentOnRef.current) {
+        const beatCount = Math.ceil(totalBeats);
+        for (let b = 0; b < beatCount; b++) {
+          const tAcc = window.setTimeout(() => {
+            if (token !== demoTokenRef.current) return;
+            playAccompanimentBeat(song.id, b, beatMs / 1000);
+          }, 120 + b * beatMs);
+          demoTimersRef.current.push(tAcc);
+        }
+      }
+
+      const tEnd = window.setTimeout(() => {
+        if (token !== demoTokenRef.current) return;
+        stopDemo();
+      }, cursorMs + 450);
+      demoTimersRef.current.push(tEnd);
+    },
+    [flashKey, playingDemoSongId, sendMidi, stopDemo]
+  );
+
   const startGame = useCallback(
     async (overrideSong?: BounceSong) => {
+      stopDemo();
       if (overrideSong) {
         setSelectedSongId(overrideSong.id);
         songRef.current = overrideSong;
@@ -436,7 +553,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     phaseRef.current = 'playing';
     setPhase('playing');
     playSfx('tap');
-  }, [bleConnected]);
+  }, [bleConnected, stopDemo]);
 
   const mapIncomingNoteToBoard = useCallback(
     (rawMidi: number, drumMode: boolean, octaves: 1 | 2 | 3): number => {
@@ -1354,6 +1471,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     type="button"
                     onClick={() => {
                       playSfx('tap');
+                      stopDemo();
                       setDifficulty(tab.id);
                       if (tab.id !== 'drum') {
                         const list = BOUNCE_SONGS_BY_DIFFICULTY[tab.id];
@@ -1415,14 +1533,38 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                             全{s.steps.length}音・×{startTempo.toFixed(2)}開始 → 1周ごと+0.15UP
                           </div>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => startGame(s)}
-                          className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-black flex items-center gap-1 active:scale-95"
-                        >
-                          <Play className="w-3 h-3 fill-current" />
-                          弾く
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void toggleDemo(s)}
+                            className={`px-2 py-1.5 rounded-xl text-[10px] font-black flex items-center gap-1 active:scale-95 transition-all ${
+                              playingDemoSongId === s.id
+                                ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                                : 'bg-sky-500/85 hover:bg-sky-400 text-white'
+                            }`}
+                            title="お手本演奏を聴く"
+                          >
+                            {playingDemoSongId === s.id ? (
+                              <>
+                                <Square className="w-2.5 h-2.5 fill-current" />
+                                停止
+                              </>
+                            ) : (
+                              <>
+                                <Volume2 className="w-3 h-3" />
+                                お手本
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void startGame(s)}
+                            className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-black flex items-center gap-1 active:scale-95"
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            弾く
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

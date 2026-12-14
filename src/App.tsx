@@ -337,6 +337,7 @@ export default function App() {
           bleConnected={farm.bleConnected}
           highScore={farm.state.bounceHighScore}
           subscribeNoteOn={farm.subscribeNoteOn}
+          sendMidi={farm.bleConnected ? farm.sendBleMidi : undefined}
           onFinishScore={farm.recordBounceHighScore}
           onClose={() => setBounceGameOpen(false)}
         />

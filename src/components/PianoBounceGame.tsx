@@ -30,6 +30,7 @@ import { playPreviewTone } from '../lib/soundSynth';
 
 type Difficulty = SongDifficulty | 'drum';
 type DrumLevel = 'easy' | 'normal' | 'hard';
+type HandMode = 'both' | 'right' | 'left';
 
 interface PianoBounceGameProps {
   bleConnected: boolean;
@@ -176,6 +177,15 @@ function getSongOctaves(song: BounceSong, drumMode: boolean): 1 | 2 | 3 {
   return song.twoOctaves ? 2 : 1;
 }
 
+function getStepNotesForHand(
+  step: { midi: number | number[]; rh?: number[]; lh?: number[] },
+  hand: HandMode
+): number[] {
+  if (hand === 'right' && step.rh) return step.rh;
+  if (hand === 'left' && step.lh) return step.lh;
+  return Array.isArray(step.midi) ? step.midi : [step.midi];
+}
+
 const START_TEMPO_OPTIONS: Array<{ value: number; label: string }> = [
   { value: 0.6, label: '×0.60' },
   { value: 0.75, label: '×0.75' },
@@ -283,6 +293,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [practiceMode, setPracticeMode] = useState(false);
   const [startTempo, setStartTempo] = useState<number>(0.75);
   const [accompanimentOn, setAccompanimentOn] = useState<boolean>(true);
+  const [handMode, setHandMode] = useState<HandMode>('both');
   const [countInNum, setCountInNum] = useState<number | null>(null);
   const [playingDemoSongId, setPlayingDemoSongId] = useState<string | null>(null);
 
@@ -323,6 +334,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const practiceModeRef = useRef(practiceMode);
   const startTempoRef = useRef(startTempo);
   const accompanimentOnRef = useRef(accompanimentOn);
+  const handModeRef = useRef<HandMode>(handMode);
 
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
@@ -376,6 +388,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   useEffect(() => {
     accompanimentOnRef.current = accompanimentOn;
   }, [accompanimentOn]);
+  useEffect(() => {
+    handModeRef.current = handMode;
+  }, [handMode]);
 
   const flashKey = useCallback((midi: number, state: 'hit' | 'miss' | 'press') => {
     setLitKeys((prev) => ({ ...prev, [midi]: state }));
@@ -446,37 +461,40 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       setPlayingDemoSongId(song.id);
       const beatMs = Math.max(220, song.baseBeatMs / startTempoRef.current);
 
-      // Schedule melody notes + live keyboard highlights
+      // Schedule melody notes + live keyboard highlights (respects Right/Left/Both for Master scores)
+      const activeHand: HandMode = song.difficulty === 'master' ? handModeRef.current : 'both';
       let cursorMs = 120;
       let totalBeats = 0;
       for (const step of song.steps) {
         const stepStartMs = cursorMs;
         const stepDurMs = Math.max(140, beatMs * step.beats * 0.9);
-        const midiList = Array.isArray(step.midi) ? step.midi : [step.midi];
+        const midiList = getStepNotesForHand(step, activeHand);
 
-        const tOn = window.setTimeout(() => {
-          if (token !== demoTokenRef.current) return;
-          for (const m of midiList) {
-            flashKey(m, 'hit');
-            if (sendMidi) {
-              demoActiveNotesRef.current.add(m);
-              sendMidi([0x90, m, 90]);
-            } else {
-              playPreviewTone(m, 90, false);
-            }
-          }
-        }, stepStartMs);
-        demoTimersRef.current.push(tOn);
-
-        if (sendMidi) {
-          const tOff = window.setTimeout(() => {
+        if (midiList.length > 0) {
+          const tOn = window.setTimeout(() => {
             if (token !== demoTokenRef.current) return;
             for (const m of midiList) {
-              demoActiveNotesRef.current.delete(m);
-              sendMidi([0x80, m, 0]);
+              flashKey(m, 'hit');
+              if (sendMidi) {
+                demoActiveNotesRef.current.add(m);
+                sendMidi([0x90, m, 90]);
+              } else {
+                playPreviewTone(m, 90, false);
+              }
             }
-          }, stepStartMs + stepDurMs);
-          demoTimersRef.current.push(tOff);
+          }, stepStartMs);
+          demoTimersRef.current.push(tOn);
+
+          if (sendMidi) {
+            const tOff = window.setTimeout(() => {
+              if (token !== demoTokenRef.current) return;
+              for (const m of midiList) {
+                demoActiveNotesRef.current.delete(m);
+                sendMidi([0x80, m, 0]);
+              }
+            }, stepStartMs + stepDurMs);
+            demoTimersRef.current.push(tOff);
+          }
         }
 
         cursorMs += beatMs * step.beats;
@@ -893,7 +911,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                       : octaves === 2
                         ? KEY_BY_MIDI_2OCT
                         : KEY_BY_MIDI_1OCT;
-                  const midiList = Array.isArray(step.midi) ? step.midi : [step.midi];
+                  const activeHand: HandMode =
+                    song.difficulty === 'master' ? handModeRef.current : 'both';
+                  const midiList = getStepNotesForHand(step, activeHand);
                   for (const m of midiList) {
                     const chosen = keyMap.get(m) || WHITE_KEYS_1OCT[0];
                     ballsRef.current.push({
@@ -1006,27 +1026,67 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, cw, ch);
 
-        // Vertical lane guides (21 for 3-octave, 14 for 2-octave, 8 for 1-octave/drum)
+        // Translucent Piano-Roll Key Lane Extensions (fades smoothly from keyboard up to top)
         const laneCount = octaves === 3 ? 21 : octaves === 2 ? 14 : 8;
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        const laneWForKeys = cw / laneCount;
+
+        // 1) White-key translucent vertical bands (brighter near keys, fading at top)
+        const whiteLaneGrad = ctx.createLinearGradient(0, 0, 0, ch);
+        whiteLaneGrad.addColorStop(0, 'rgba(255, 255, 255, 0.015)');
+        whiteLaneGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.055)');
+        whiteLaneGrad.addColorStop(1, 'rgba(255, 255, 255, 0.16)');
+        for (let i = 0; i < laneCount; i++) {
+          const lx = laneWForKeys * i;
+          ctx.fillStyle = whiteLaneGrad;
+          ctx.fillRect(lx + 0.5, 0, laneWForKeys - 1, ch);
+        }
+
+        // Crisp vertical white-key divider lines (fading upward)
+        const dividerGrad = ctx.createLinearGradient(0, 0, 0, ch);
+        dividerGrad.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+        dividerGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.14)');
+        dividerGrad.addColorStop(1, 'rgba(255, 255, 255, 0.30)');
+        ctx.strokeStyle = dividerGrad;
         ctx.lineWidth = 1;
         for (let i = 1; i < laneCount; i++) {
-          const lx = (cw / laneCount) * i;
+          const lx = laneWForKeys * i;
           ctx.beginPath();
           ctx.moveTo(lx, 0);
           ctx.lineTo(lx, ch);
           ctx.stroke();
         }
-        // Subtle octave divider lines
+
+        // 2) Black-key translucent vertical bands aligned 1:1 with each black key below!
+        const blackList =
+          octaves === 3 ? BLACK_KEYS_3OCT : octaves === 2 ? BLACK_KEYS_2OCT : BLACK_KEYS_1OCT;
+        const blackWidthRatio = octaves === 3 ? 0.035 : octaves === 2 ? 0.052 : 0.088;
+        const blackLaneW = cw * blackWidthRatio;
+        const blackLaneGrad = ctx.createLinearGradient(0, 0, 0, ch);
+        blackLaneGrad.addColorStop(0, 'rgba(0, 0, 0, 0.12)');
+        blackLaneGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+        blackLaneGrad.addColorStop(1, 'rgba(0, 0, 0, 0.54)');
+        const blackEdgeGrad = ctx.createLinearGradient(0, 0, 0, ch);
+        blackEdgeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.03)');
+        blackEdgeGrad.addColorStop(1, 'rgba(255, 255, 255, 0.18)');
+        for (const bk of blackList) {
+          const bx = bk.xRatio * cw - blackLaneW / 2;
+          ctx.fillStyle = blackLaneGrad;
+          ctx.fillRect(bx, 0, blackLaneW, ch);
+          ctx.strokeStyle = blackEdgeGrad;
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(bx, 0, blackLaneW, ch);
+        }
+
+        // Subtle gold octave divider lines
         if (octaves === 2) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(cw / 2, 0);
           ctx.lineTo(cw / 2, ch);
           ctx.stroke();
         } else if (octaves === 3) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)';
           ctx.lineWidth = 1.5;
           for (const frac of [1 / 3, 2 / 3]) {
             ctx.beginPath();
@@ -1454,6 +1514,41 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     <div className="text-[7.5px] opacity-80">ミスOK</div>
                   </button>
                 </div>
+
+                {/* Hand Selector (Right / Left / Both) for Master Classical Scores */}
+                {difficulty === 'master' && (
+                  <div className="rounded-lg bg-slate-900/95 border border-amber-400/50 p-1.5 space-y-1">
+                    <div className="text-[9.5px] font-black text-amber-200">
+                      👐 パート選択（原典スコア）
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'right', label: '🖐 右手' },
+                          { id: 'left', label: '🤚 左手' },
+                          { id: 'both', label: '👐 両手' },
+                        ] as { id: HandMode; label: string }[]
+                      ).map((h) => (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => {
+                            playSfx('tap');
+                            stopDemo();
+                            setHandMode(h.id);
+                          }}
+                          className={`py-1 rounded-md text-[9.5px] font-black transition-all ${
+                            handMode === h.id
+                              ? 'bg-gradient-to-r from-amber-400 to-rose-400 text-slate-950 shadow-xs'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {h.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Start Tempo & Accompaniment (Melody only) */}
                 {!isDrumMode && (

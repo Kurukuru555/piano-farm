@@ -164,10 +164,15 @@ const SONG_ACCOMP: Record<string, SongAccompSpec> = {
     progression: [CHORD_C, CHORD_C, CHORD_F, CHORD_C, CHORD_C, CHORD_G7, CHORD_C, CHORD_G7],
     style: 'march',
   },
-  master_canon_2h: {
-    beatsPerChord: 2,
-    progression: [CHORD_D, CHORD_A, CHORD_Bm, CHORD_Fsm, CHORD_G, CHORD_D, CHORD_G, CHORD_A],
-    style: 'ballad',
+  master_bach_prelude_c: {
+    beatsPerChord: 4,
+    progression: [CHORD_C, CHORD_Dm, CHORD_G7, CHORD_C, CHORD_Am, CHORD_D7, CHORD_G, CHORD_C],
+    style: 'warm',
+  },
+  master_fur_elise_2h: {
+    beatsPerChord: 3,
+    progression: [CHORD_Am, CHORD_E7, CHORD_Am, CHORD_C, CHORD_G, CHORD_Am, CHORD_E7, CHORD_Am],
+    style: 'waltz',
   },
   master_moonlight_2h: {
     beatsPerChord: 3,
@@ -178,11 +183,6 @@ const SONG_ACCOMP: Record<string, SongAccompSpec> = {
     beatsPerChord: 3,
     progression: [CHORD_Eb, CHORD_Eb, CHORD_Bb7, CHORD_Eb, CHORD_Ab, CHORD_Eb, CHORD_Bb7, CHORD_Eb],
     style: 'waltz',
-  },
-  master_fate_2h: {
-    beatsPerChord: 2,
-    progression: [CHORD_Cm, CHORD_Cm, CHORD_G7, CHORD_Cm, CHORD_Fm, CHORD_G7, CHORD_Cm, CHORD_G7],
-    style: 'march',
   },
 };
 

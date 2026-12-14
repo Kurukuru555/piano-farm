@@ -9,28 +9,28 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.15.3';
+export const APP_VERSION = '2026.12.15.4';
 export const RELEASE_DATE = '2026年12月15日';
-export const RELEASE_TITLE = 'ぴあのポン最上級クラシック両手＆お手本・伴奏対応！';
+export const RELEASE_TITLE = '最上級を原典スコアから忠実再現＆半透明ピアノロール延長！';
 
 export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   {
     emoji: '👑',
-    title: 'ぴあのポン最上級に本格両手クラシック名曲4曲を追加！',
+    title: '最上級4曲を Mutopia Project 原典スコアから忠実再現！',
     detail:
-      'カノン【両手】・月光ソナタ第1楽章【両手】・ショパン ノクターン【両手】・運命【両手】を3オクターブ同時押しで演奏できます！',
+      'バッハ前奏曲ハ長調・エリーゼのために・月光ソナタ第1楽章・ショパン ノクターンOp.9-2を原典MIDIから抽出！「🖐右手 / 🤚左手 / 👐両手」を切り替えて練習＆お手本再生できます。',
   },
   {
-    emoji: '🥁',
-    title: 'ドラムスティック4カウント＆曲別伴奏＆お手本演奏',
+    emoji: '🎹',
+    title: '鍵盤を上まで半透明延長（ピアノロールガイド）',
     detail:
-      '全20曲に「🔊 お手本演奏（鍵盤ガイド連動）」、開始前の4カウント、曲別伴奏（ON/OFF切替可）を追加しました！',
+      '白鍵・黒鍵のレーンが上に向かって半透明で伸びるようになり、どの鍵盤に玉が落ちてくるか一目で分かるようになりました！',
   },
   {
-    emoji: '⚫',
-    title: '黒鍵の玉をくっきり黒丸デザインに改善',
+    emoji: '📱',
+    title: '曲選択画面を横画面2ペインに最適化',
     detail:
-      '黒鍵のおんぷ玉を黒丸枠＋黄色文字で表示し、白鍵と一目で区別できるようになりました。',
+      '左に設定サイドバー、右に広い曲リストを配置して選びやすくしました。',
   },
 ];
 

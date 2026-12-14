@@ -4,6 +4,8 @@ export type SongDifficulty = 'easy' | 'normal' | 'challenge' | 'master';
 
 export interface SongStep {
   midi: number | number[]; // Single note or simultaneous chord/two-hand notes!
+  rh?: number[]; // Optional Right-Hand staff notes (for Master two-hand scores)
+  lh?: number[]; // Optional Left-Hand staff notes (for Master two-hand scores)
   beats: number; // relative beat duration until next note
 }
 
@@ -14,6 +16,7 @@ export interface BounceSong {
   hasBlackKeys: boolean;
   twoOctaves: boolean;
   boardOctaves?: 1 | 2 | 3; // 1 = C4..C5, 2 = C4..B5, 3 = C3..B5 (for two-hand / wide range)
+  scoreSource?: string; // Attribution for public-domain score source
   baseBeatMs: number; // 1.0x beat duration in ms
   baseFallSpeed: number; // 1.0x ball fall speed in px/s
   steps: SongStep[];

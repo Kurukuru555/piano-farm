@@ -1,7 +1,9 @@
-export type SongDifficulty = 'easy' | 'normal' | 'challenge';
+import { TABIDACHI_MASTER_SONGS } from './tabidachiSongs';
+
+export type SongDifficulty = 'easy' | 'normal' | 'challenge' | 'master';
 
 export interface SongStep {
-  midi: number; // 1-oct: 60..72 (C4..C5), 2-oct: 60..83 (C4..B5)
+  midi: number | number[]; // Single note or simultaneous chord/two-hand notes!
   beats: number; // relative beat duration until next note
 }
 
@@ -11,6 +13,7 @@ export interface BounceSong {
   difficulty: SongDifficulty;
   hasBlackKeys: boolean;
   twoOctaves: boolean;
+  boardOctaves?: 1 | 2 | 3; // 1 = C4..C5, 2 = C4..B5, 3 = C3..B5 (for two-hand / wide range)
   baseBeatMs: number; // 1.0x beat duration in ms
   baseFallSpeed: number; // 1.0x ball fall speed in px/s
   steps: SongStep[];
@@ -315,10 +318,12 @@ export const BOUNCE_SONGS: BounceSong[] = [
       { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 60, beats: 2.0 },
     ],
   },
+  ...TABIDACHI_MASTER_SONGS,
 ];
 
 export const BOUNCE_SONGS_BY_DIFFICULTY: Record<SongDifficulty, BounceSong[]> = {
   easy: BOUNCE_SONGS.filter((s) => s.difficulty === 'easy'),
   normal: BOUNCE_SONGS.filter((s) => s.difficulty === 'normal'),
   challenge: BOUNCE_SONGS.filter((s) => s.difficulty === 'challenge'),
+  master: BOUNCE_SONGS.filter((s) => s.difficulty === 'master'),
 };

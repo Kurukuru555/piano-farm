@@ -74,7 +74,7 @@ export const GameTab: React.FC<GameTabProps> = ({
             <div>
               <div className="text-base font-black leading-tight">ぴあのポン！</div>
               <div className="text-[11px] text-indigo-100 font-bold">
-                全16曲ステージ・テンポUP・練習モード・🥁GMドラム
+                全20曲（最上級「旅立ちの日に」追加！）・練習・🥁GMドラム
               </div>
             </div>
           </div>

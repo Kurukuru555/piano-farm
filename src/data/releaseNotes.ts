@@ -9,28 +9,28 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.14.5';
-export const RELEASE_DATE = '2026年12月14日';
-export const RELEASE_TITLE = 'ゲームタブ新設＆ピノまるオリジナルピアノ曲8曲！';
+export const APP_VERSION = '2026.12.15.1';
+export const RELEASE_DATE = '2026年12月15日';
+export const RELEASE_TITLE = '最上級「旅立ちの日に」フルコーラス＆黒鍵くっきり対応！';
 
 export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   {
+    emoji: '🎓',
+    title: 'ぴあのポン最上級「旅立ちの日に（小学校Ver）」4アレンジ追加！',
+    detail:
+      'フルコーラスを「片手EASY」「両手EASY」「片手オリジナル（原調B♭）」「両手オリジナル（3オクターブ同時押し対応）」の4段階で挑戦できます！',
+  },
+  {
+    emoji: '⚫',
+    title: '黒鍵の玉をくっきり黒丸デザインに改善',
+    detail:
+      '黒鍵のおんぷ玉を黒丸枠＋黄色文字で表示し、白鍵と一目で区別できるようになりました。',
+  },
+  {
     emoji: '🎼',
-    title: 'ピノまるのオリジナルピアノ曲（全8曲）',
+    title: 'ゲームタブ新設＆ピノまるオリジナルピアノ曲8曲',
     detail:
-      'レベルが上がるとピノまるの演奏が超技巧に進化！Lv.1「ふたばのワルツ」からLv.100「超絶技巧ラプソディ」まで、CASIO接続時はピアノ本体から、非接続時はグランドピアノ音源で聴けます。',
-  },
-  {
-    emoji: '🎮',
-    title: '「ゲーム」専用タブを新設！',
-    detail:
-      'ぴあのポン！（全16曲・練習・ドラム）、マリオ・コード冒険（全15面）、コインコンボを下の「ゲーム」タブにまとめました。',
-  },
-  {
-    emoji: '🎹',
-    title: '音源の読み込み完了待ち＆高解像度横画面',
-    detail:
-      'スマホ音源を使うときはグランドピアノ音源の読み込み完了を待ってから再生・ゲーム開始するように改善しました。',
+      'レベルが上がるとピノまるの演奏が超技巧に進化！CASIO接続時はピアノ本体から自動演奏されます。',
   },
 ];
 

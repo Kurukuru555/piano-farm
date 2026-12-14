@@ -1308,8 +1308,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.textAlign = 'right';
         ctx.fillText(
           mode === 'drum'
-            ? '▲ 同時押しOK！ここでビートを刻もう！'
-            : '▲ ここで鍵盤を弾いてはねかえす！',
+            ? '▼ 同時押しOK！ここでビートを刻もう！'
+            : '▼ ここで鍵盤を弾いてはねかえす！',
           cw - 10,
           hitLineY - 6
         );
@@ -2029,13 +2029,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           )}
         </div>
 
-        {/* Interactive Piano / GM Drum Keyboard (auto-switches between 1-octave & 2-octave) */}
-        <div className="relative h-[27%] min-h-[76px] max-h-[112px] bg-stone-800 p-1 select-none touch-manipulation shrink-0">
+        {/* Interactive Piano / GM Drum Keyboard (0px horizontal padding/gap = 100% pixel-aligned with canvas lanes!) */}
+        <div className="relative h-[27%] min-h-[76px] max-h-[112px] bg-stone-800 px-0 py-0.5 select-none touch-manipulation shrink-0">
           <div
-            className="grid h-full"
+            className="grid h-full w-full"
             style={{
               gridTemplateColumns: `repeat(${activeWhiteKeys.length}, minmax(0, 1fr))`,
-              gap: useTwoOctaves ? '1px' : '2px',
+              gap: '0px',
             }}
           >
             {activeWhiteKeys.map((k) => {
@@ -2050,7 +2050,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     e.preventDefault();
                     handleKeyInput(isDrumMode ? k.drumMidi : k.midi, 105, true);
                   }}
-                  className={`h-full rounded-b-lg flex flex-col items-center justify-end pb-1 transition-all font-black border-b-4 ${
+                  className={`h-full rounded-b-md flex flex-col items-center justify-end pb-1 transition-all font-black border-b-4 border-r border-stone-300/90 last:border-r-0 ${
                     useTwoOctaves ? 'text-[8.5px]' : isDrumMode ? 'text-[9px]' : 'text-xs'
                   } ${
                     state === 'hit'
@@ -2104,10 +2104,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   handleKeyInput(isDrumMode ? bk.drumMidi : bk.midi, 105, true);
                 }}
                 style={{
-                  left: `calc(${bk.xRatio * 100}% - ${widthPct / 2}%)`,
+                  left: `${bk.xRatio * 100}%`,
                   width: `${widthPct}%`,
+                  transform: 'translateX(-50%)',
                 }}
-                className={`absolute top-1 h-[56%] rounded-b-md border border-stone-600 z-10 flex flex-col items-center justify-end pb-1 font-black transition-all ${
+                className={`absolute top-0.5 h-[56%] rounded-b-md border border-stone-600 z-10 flex flex-col items-center justify-end pb-1 font-black transition-all ${
                   useTwoOctaves
                     ? 'text-[6.5px]'
                     : isDrumMode

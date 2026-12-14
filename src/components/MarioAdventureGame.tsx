@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Heart, Lightbulb, Play, RotateCcw, Trophy, X } from 'lucide-react';
-import { ChordDef, MARIO_STAGES, StageConfig } from '../data/marioStages';
+import { ChordDef, GuideLevel, MARIO_STAGES, StageConfig } from '../data/marioStages';
 import { useForcedLandscape } from '../hooks/useForcedLandscape';
 import {
   ensureGrandPianoLoaded,
@@ -263,7 +263,8 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   const [selectedWorld, setSelectedWorld] = useState<1 | 2 | 3>(1);
   const [stageIdx, setStageIdx] = useState(0);
   const [phase, setPhase] = useState<'select' | 'playing' | 'clear' | 'gameover'>('select');
-  const [showGuide, setShowGuide] = useState(true);
+  const [guideMode, setGuideMode] = useState<GuideLevel>('full');
+  const guideModeRef = useRef<GuideLevel>('full');
   const [lives, setLives] = useState(3);
   const [defeatedCount, setDefeatedCount] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -299,6 +300,14 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  useEffect(() => {
+    guideModeRef.current = guideMode;
+  }, [guideMode]);
+
+  const cycleGuideMode = () => {
+    setGuideMode((m) => (m === 'full' ? 'notes' : m === 'notes' ? 'none' : 'full'));
+  };
 
   const flashNote = useCallback((midi: number, kind: 'hit' | 'wrong' | 'press') => {
     setLitNotes((prev) => ({ ...prev, [midi]: kind }));
@@ -336,7 +345,8 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
       const st = MARIO_STAGES[idx];
     setStageIdx(idx);
     setSelectedWorld(st.world);
-    setShowGuide(st.defaultGuide);
+    setGuideMode(st.defaultGuide);
+    guideModeRef.current = st.defaultGuide;
     stageRef.current = st;
     livesRef.current = 3;
     defeatedCountRef.current = 0;
@@ -691,32 +701,47 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
 
           if (!e.defeated) {
             const inZone = e.x >= HIT_MIN_X - 18 && e.x <= zMax;
-            const boxW = Math.max(54, e.chord.symbol.length * 13 + 22);
+            const showNoteText = guideModeRef.current !== 'none';
+            const noteLine = e.chord.noteNames.join('・');
+            const boxW = Math.max(
+              58,
+              e.chord.symbol.length * 13 + 22,
+              showNoteText ? noteLine.length * 8.5 + 16 : 0
+            );
+            const boxH = showNoteText ? 46 : 34;
             const bx = e.x + 15 - boxW / 2;
-            const by = e.y - 42;
+            const by = e.y - (boxH + 8);
 
             ctx.fillStyle = inZone ? 'rgba(16, 185, 129, 0.96)' : 'rgba(15, 23, 42, 0.92)';
-            ctx.fillRect(bx, by, boxW, 34);
+            ctx.fillRect(bx, by, boxW, boxH);
             ctx.strokeStyle = inZone ? '#fde047' : '#fbbf24';
             ctx.lineWidth = inZone ? 2.5 : 1.5;
-            ctx.strokeRect(bx, by, boxW, 34);
+            ctx.strokeRect(bx, by, boxW, boxH);
 
             // Big chord symbol
             ctx.fillStyle = '#ffffff';
-            ctx.font = '900 17px system-ui, sans-serif';
+            ctx.font = '900 16px system-ui, sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(e.chord.symbol, e.x + 15, by + 19);
+            ctx.fillText(e.chord.symbol, e.x + 15, by + 17);
+
+            // Constituent note names on upper canvas when in 'full' or 'notes' mode
+            if (showNoteText) {
+              ctx.fillStyle = '#fde047';
+              ctx.font = '800 9.5px sans-serif';
+              ctx.fillText(noteLine, e.x + 15, by + 30);
+            }
 
             // Progress dots for chord tones
             const totalDots = e.chord.pitchClasses.length;
             const dotGap = 9;
             const startDotX = e.x + 15 - ((totalDots - 1) * dotGap) / 2;
+            const dotY = showNoteText ? by + 39 : by + 27;
             for (let di = 0; di < totalDots; di++) {
               const reqPc = e.chord.pitchClasses[di];
               const isHit = e.hitPcs.has(reqPc);
               ctx.fillStyle = isHit ? '#fde047' : 'rgba(255,255,255,0.35)';
               ctx.beginPath();
-              ctx.arc(startDotX + di * dotGap, by + 28, 3, 0, Math.PI * 2);
+              ctx.arc(startDotX + di * dotGap, dotY, 3, 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -742,9 +767,10 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   );
 
   const guideNoteSet = useMemo(() => {
-    if (!showGuide || !activeChord) return new Set<number>();
+    // Only light up keys on the 2-octave keyboard in 'full' guide mode!
+    if (guideMode !== 'full' || !activeChord) return new Set<number>();
     return new Set(activeChord.notes);
-  }, [showGuide, activeChord]);
+  }, [guideMode, activeChord]);
 
   const hitPcSet = useMemo(() => new Set(activeHitPcs), [activeHitPcs]);
 
@@ -785,16 +811,22 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
             {phase === 'playing' && (
               <button
                 type="button"
-                onClick={() => setShowGuide((g) => !g)}
+                onClick={cycleGuideMode}
                 className={`px-2 py-1 rounded-full text-[10px] font-black flex items-center gap-1 transition-all ${
-                  showGuide
+                  guideMode === 'full'
                     ? 'bg-amber-300 text-amber-950 shadow-xs'
-                    : 'bg-black/35 text-amber-100 border border-white/25'
+                    : guideMode === 'notes'
+                      ? 'bg-sky-300 text-sky-950 shadow-xs'
+                      : 'bg-black/35 text-amber-100 border border-white/25'
                 }`}
-                title="押さえる鍵盤ガイドの表示切替"
+                title="ガイド3段階切替：フルガイド → 構成音のみ → ガイドOFF"
               >
                 <Lightbulb className="w-3 h-3" />
-                ガイド{showGuide ? 'ON' : 'OFF'}
+                {guideMode === 'full'
+                  ? 'フルガイド'
+                  : guideMode === 'notes'
+                    ? '構成音のみ'
+                    : 'ガイドOFF'}
               </button>
             )}
             <button
@@ -854,7 +886,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
               {selectedWorld === 1 &&
                 '🌱 WORLD 1：まずはメジャー(C/F/G)とマイナー(Am/Dm/Em)から！2オクターブ鍵盤に押さえる位置が光るので安心して覚えられます。'}
               {selectedWorld === 2 &&
-                '🔥 WORLD 2：黒鍵メジャー＆マイナー、さらに 7th / M7 / m7 に挑戦！2-5ボスはガイドOFFで腕試し！'}
+                '🔥 WORLD 2：上画面に構成音（ド・ミ・ソ等）を表示＆鍵盤は光らないステップアップ！自分の目で鍵盤を探そう（2-5ボスは完全ガイドOFF）'}
               {selectedWorld === 3 &&
                 '👑 WORLD 3：鍵盤ガイドOFF！コード名（C・Am・G7など）を見た瞬間に弾いて大魔王クッパを倒そう！（いつでもガイドONに切替可）'}
             </div>
@@ -882,12 +914,18 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
                         <span className="text-xs font-black truncate">{s.title}</span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
-                            s.defaultGuide
+                            s.defaultGuide === 'full'
                               ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
-                              : 'bg-purple-500/25 text-purple-200 border border-purple-400/40'
+                              : s.defaultGuide === 'notes'
+                                ? 'bg-sky-500/25 text-sky-200 border border-sky-400/40'
+                                : 'bg-purple-500/25 text-purple-200 border border-purple-400/40'
                           }`}
                         >
-                          {s.defaultGuide ? '💡ガイド付' : '⚡ガイドOFF'}
+                          {s.defaultGuide === 'full'
+                            ? '💡フルガイド'
+                            : s.defaultGuide === 'notes'
+                              ? '🎵構成音のみ'
+                              : '⚡ガイドOFF'}
                         </span>
                         {cleared && (
                           <span className="text-[10px] font-black text-amber-300">★クリア</span>
@@ -1018,7 +1056,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
                       <div className="text-[10px] font-bold text-slate-400 leading-tight">
                         {activeChord.typeLabel}（{activeChord.pitchClasses.length}音）
                       </div>
-                      {showGuide ? (
+                      {guideMode !== 'none' ? (
                         <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                           {activeChord.noteNames.map((name, idx) => {
                             const pc = ((activeChord.notes[idx] % 12) + 12) % 12;
@@ -1036,6 +1074,11 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
                               </span>
                             );
                           })}
+                          {guideMode === 'notes' && (
+                            <span className="text-[9px] font-bold text-sky-300 ml-1">
+                              （鍵盤発光なし）
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <div className="text-[10px] font-black text-purple-300 mt-0.5">

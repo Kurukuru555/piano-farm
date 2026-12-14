@@ -7,13 +7,15 @@ export interface ChordDef {
   enemyKind: 'goomba' | 'koopa' | 'spiny' | 'fireball';
 }
 
+export type GuideLevel = 'full' | 'notes' | 'none';
+
 export interface StageConfig {
   world: 1 | 2 | 3;
   indexInWorld: number; // 1..5
   code: string; // '1-1' .. '3-5'
   title: string;
   subtitle: string;
-  defaultGuide: boolean; // true = highlight keys on 2-octave keyboard by default
+  defaultGuide: GuideLevel; // 'full'=keys+notes, 'notes'=notes on screen only (no key light), 'none'=chord symbol only
   isBoss: boolean;
   totalEnemies: number;
   speedPx: number;
@@ -104,7 +106,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '1-1',
     title: 'みどりの草原',
     subtitle: '白鍵メジャー入門 (C・F・G)',
-    defaultGuide: true,
+    defaultGuide: 'full',
     isBoss: false,
     totalEnemies: 9,
     speedPx: 66,
@@ -121,7 +123,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '1-2',
     title: 'ちかの洞窟',
     subtitle: '白鍵マイナー入門 (Am・Dm・Em)',
-    defaultGuide: true,
+    defaultGuide: 'full',
     isBoss: false,
     totalEnemies: 9,
     speedPx: 70,
@@ -138,7 +140,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '1-3',
     title: 'おおぞら雲ステージ',
     subtitle: '白鍵メジャー＆マイナー6種',
-    defaultGuide: true,
+    defaultGuide: 'full',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 76,
@@ -162,7 +164,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '1-4',
     title: '夕焼けのとりで',
     subtitle: '黒鍵入りメジャー (D・E・A・B♭)',
-    defaultGuide: true,
+    defaultGuide: 'full',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 76,
@@ -179,7 +181,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '1-5',
     title: 'クッパの城',
     subtitle: 'ボス：基本メジャー＆マイナー総復習',
-    defaultGuide: true,
+    defaultGuide: 'full',
     isBoss: true,
     totalEnemies: 10,
     speedPx: 66,
@@ -206,8 +208,8 @@ export const MARIO_STAGES: StageConfig[] = [
     indexInWorld: 1,
     code: '2-1',
     title: 'さばくの遺跡',
-    subtitle: '黒鍵メジャー完全攻略 (B・E♭・A♭)',
-    defaultGuide: true,
+    subtitle: '黒鍵メジャー攻略・構成音のみ (鍵盤発光なし)',
+    defaultGuide: 'notes',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 84,
@@ -231,8 +233,8 @@ export const MARIO_STAGES: StageConfig[] = [
     indexInWorld: 2,
     code: '2-2',
     title: '氷の洞窟',
-    subtitle: '黒鍵マイナー攻略 (Bm・Cm・Fm・Gm等)',
-    defaultGuide: true,
+    subtitle: '黒鍵マイナー攻略・構成音のみ (鍵盤発光なし)',
+    defaultGuide: 'notes',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 84,
@@ -255,8 +257,8 @@ export const MARIO_STAGES: StageConfig[] = [
     indexInWorld: 3,
     code: '2-3',
     title: '雲の上の宮殿',
-    subtitle: 'セブンス入門 (G7・C7・D7・E7・A7)',
-    defaultGuide: true,
+    subtitle: 'セブンス入門・構成音のみ (G7・C7・D7・E7・A7)',
+    defaultGuide: 'notes',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 78,
@@ -272,8 +274,8 @@ export const MARIO_STAGES: StageConfig[] = [
     indexInWorld: 4,
     code: '2-4',
     title: '溶岩の谷',
-    subtitle: 'おしゃれな M7 & m7 コード',
-    defaultGuide: true,
+    subtitle: 'M7 & m7 コード・構成音のみ (鍵盤発光なし)',
+    defaultGuide: 'notes',
     isBoss: false,
     totalEnemies: 10,
     speedPx: 80,
@@ -290,7 +292,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '2-5',
     title: 'クッパJr.の要塞',
     subtitle: 'ボス：ガイドOFF挑戦！M/m/7th決戦',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: true,
     totalEnemies: 10,
     speedPx: 74,
@@ -320,7 +322,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '3-1',
     title: '星降る嵐の海',
     subtitle: 'ガイドOFF！王道コード進行高速',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: false,
     totalEnemies: 12,
     speedPx: 98,
@@ -345,7 +347,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '3-2',
     title: '闇の迷宮',
     subtitle: 'ガイドOFF！黒鍵メジャー＆マイナー乱舞',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: false,
     totalEnemies: 12,
     speedPx: 94,
@@ -373,7 +375,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '3-3',
     title: '天空の城',
     subtitle: 'ガイドOFF！7th・sus4・黒鍵ミックス',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: false,
     totalEnemies: 12,
     speedPx: 92,
@@ -399,7 +401,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '3-4',
     title: '魔王の回廊',
     subtitle: 'ガイドOFF！J-POPおしゃれ4和音',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: false,
     totalEnemies: 12,
     speedPx: 90,
@@ -425,7 +427,7 @@ export const MARIO_STAGES: StageConfig[] = [
     code: '3-5',
     title: '大魔王クッパの玉座',
     subtitle: '最終ボス：全コード総力戦 (HP12)',
-    defaultGuide: false,
+    defaultGuide: 'none',
     isBoss: true,
     totalEnemies: 12,
     speedPx: 86,

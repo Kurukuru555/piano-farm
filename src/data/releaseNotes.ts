@@ -9,7 +9,7 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.14.3';
+export const APP_VERSION = '2026.12.14.4';
 export const RELEASE_DATE = '2026年12月14日';
 export const RELEASE_TITLE = 'コード学習マリオ＆ぴあのポン全16曲！';
 
@@ -34,9 +34,9 @@ export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   },
   {
     emoji: '📱',
-    title: '横画面（ランドスケープ）対応！',
+    title: 'ぴあのポン＆マリオは強制横画面！',
     detail:
-      'スマホを横向きにすると2オクターブ鍵盤が画面いっぱいにワイド表示され、マリオ・ぴあのポンどちらも見やすく弾きやすくなります！',
+      '曲・ステージ選択の段階から自動でワイド横画面に切り替わり、2オクターブ鍵盤が画面いっぱいに見やすく表示されます！',
   },
 ];
 

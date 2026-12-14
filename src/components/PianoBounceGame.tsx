@@ -16,6 +16,7 @@ import {
   BounceSong,
   SongDifficulty,
 } from '../data/bounceSongs';
+import { useForcedLandscape } from '../hooks/useForcedLandscape';
 import { playGmDrum } from '../lib/drumSynth';
 import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
@@ -205,6 +206,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   onFinishScore,
   onClose,
 }) => {
+  const { shellStyle } = useForcedLandscape();
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [drumLevel, setDrumLevel] = useState<DrumLevel>('easy');
   const [selectedSongId, setSelectedSongId] = useState<string>(BOUNCE_SONGS[0].id);
@@ -854,11 +856,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const activeBlackKeys = useTwoOctaves ? BLACK_KEYS_2OCT : BLACK_KEYS_1OCT;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2 landscape:p-1.5">
-      <div className="w-full max-w-md landscape:max-w-[96vw] landscape:h-[96dvh] rounded-3xl landscape:rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[96dvh]">
+    <div
+      style={shellStyle}
+      className="z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-1.5"
+    >
+      <div className="w-full h-full max-w-4xl max-h-[620px] rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col">
         {/* Top Bar */}
         <div
-          className={`px-3.5 py-2.5 landscape:py-1.5 text-white flex items-center justify-between shrink-0 ${
+          className={`px-3 py-1.5 text-white flex items-center justify-between shrink-0 ${
             isDrumMode
               ? 'bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600'
               : 'bg-gradient-to-r from-indigo-600 to-purple-600'
@@ -903,7 +908,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         </div>
 
         {/* HUD */}
-        <div className="px-3 py-1.5 landscape:py-1 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold shrink-0">
+        <div className="px-3 py-1 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold shrink-0">
           <div className="flex items-center gap-2.5">
             {practiceMode ? (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[10px] font-black">
@@ -977,12 +982,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         )}
 
         {/* Canvas Arena + Overlays */}
-        <div className="relative bg-slate-950 landscape:flex-1 landscape:min-h-0 overflow-hidden">
+        <div className="relative bg-slate-950 flex-1 min-h-0 overflow-hidden">
           <canvas
             ref={canvasRef}
             width={CANVAS_W}
             height={CANVAS_H}
-            className="w-full h-auto landscape:h-full landscape:w-full block"
+            className="w-full h-full block"
           />
 
           {/* Lap Clear Celebration Banner */}
@@ -1097,7 +1102,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
               {/* Song List OR Drum Difficulty */}
               {!isDrumMode ? (
-                <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 landscape:grid-cols-2 gap-1.5 pr-0.5 content-start">
+                <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 gap-1.5 pr-0.5 content-start">
                   {currentTabSongs.map((s) => {
                     const active = s.id === selectedSong.id;
                     return (
@@ -1245,7 +1250,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         </div>
 
         {/* Interactive Piano / GM Drum Keyboard (auto-switches between 1-octave & 2-octave) */}
-        <div className="relative h-28 landscape:h-[27dvh] landscape:min-h-[76px] landscape:max-h-[112px] bg-stone-800 p-1 select-none touch-manipulation shrink-0">
+        <div className="relative h-[27%] min-h-[76px] max-h-[112px] bg-stone-800 p-1 select-none touch-manipulation shrink-0">
           <div
             className="grid h-full"
             style={{

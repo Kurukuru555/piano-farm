@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Heart, Lightbulb, Play, RotateCcw, Trophy, X } from 'lucide-react';
 import { ChordDef, MARIO_STAGES, StageConfig } from '../data/marioStages';
+import { useForcedLandscape } from '../hooks/useForcedLandscape';
 import { getSharedAudioContext } from '../lib/grandPiano';
 import { playPreviewTone } from '../lib/soundSynth';
 
@@ -254,6 +255,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   onSwitchToCoinJump,
   onClose,
 }) => {
+  const { shellStyle } = useForcedLandscape();
   const [selectedWorld, setSelectedWorld] = useState<1 | 2 | 3>(1);
   const [stageIdx, setStageIdx] = useState(0);
   const [phase, setPhase] = useState<'select' | 'playing' | 'clear' | 'gameover'>('select');
@@ -727,10 +729,13 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   const hitPcSet = useMemo(() => new Set(activeHitPcs), [activeHitPcs]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-xs p-2 landscape:p-1.5">
-      <div className="w-full max-w-md landscape:max-w-[96vw] landscape:h-[96dvh] rounded-3xl landscape:rounded-2xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl overflow-hidden flex flex-col max-h-[96dvh]">
+    <div
+      style={shellStyle}
+      className="z-50 flex items-center justify-center bg-slate-950/92 backdrop-blur-xs p-1.5"
+    >
+      <div className="w-full h-full max-w-4xl max-h-[620px] rounded-2xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-3.5 py-2.5 landscape:py-1.5 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shrink-0">
+        <div className="flex items-center justify-between px-3 py-1.5 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-lg">🎹</span>
             <div className="min-w-0">
@@ -823,7 +828,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
                 '👑 WORLD 3：鍵盤ガイドOFF！コード名（C・Am・G7など）を見た瞬間に弾いて大魔王クッパを倒そう！（いつでもガイドONに切替可）'}
             </div>
 
-            <div className="grid grid-cols-1 landscape:grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {worldStages.map((s) => {
                 const globalIdx = MARIO_STAGES.findIndex((x) => x.code === s.code);
                 const cleared = clearedCodes.includes(s.code);
@@ -876,7 +881,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
         {phase !== 'select' && (
           <>
             {/* Status Bar */}
-            <div className="grid grid-cols-3 gap-1 px-3 py-1.5 landscape:py-1 bg-slate-950/80 border-b border-slate-800 text-center shrink-0">
+            <div className="grid grid-cols-3 gap-1 px-3 py-1 bg-slate-950/80 border-b border-slate-800 text-center shrink-0">
               <div className="flex items-center justify-center gap-1">
                 {Array.from({ length: 3 }).map((_, i) => (
                   <Heart
@@ -899,12 +904,12 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
             </div>
 
             {/* Canvas */}
-            <div className="relative bg-slate-950 landscape:flex-1 landscape:min-h-0 flex items-center justify-center overflow-hidden">
+            <div className="relative bg-slate-950 flex-1 min-h-0 flex items-center justify-center overflow-hidden">
               <canvas
                 ref={canvasRef}
                 width={CANVAS_W}
                 height={CANVAS_H}
-                className="w-full h-auto landscape:h-full landscape:w-auto landscape:max-w-full block mx-auto"
+                className="h-full w-auto max-w-full block mx-auto"
               />
 
               {/* Clear Overlay */}
@@ -971,7 +976,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
             </div>
 
             {/* Next Chord HUD Bar */}
-            <div className="px-3 py-2 landscape:py-1 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-1 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 shrink-0">
               {activeChord ? (
                 <>
                   <div className="flex items-center gap-2 min-w-0">
@@ -1025,17 +1030,8 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
             </div>
 
             {/* 2-Octave Piano Keyboard (C4..B5: 14 white keys + 10 black keys) */}
-            <div className="px-2 pt-1.5 pb-2.5 landscape:py-1.5 bg-slate-950 border-t border-slate-800 select-none touch-none shrink-0">
-              <div className="flex items-center justify-between text-[9.5px] text-slate-400 px-1 mb-1 landscape:hidden">
-                <span>2オクターブ鍵盤 (C4〜B5)</span>
-                <span>
-                  {bleConnected
-                    ? '🎹 PX-S1100 どのオクターブでも判定OK'
-                    : '👆 鍵盤タップでも和音テストOK'}
-                </span>
-              </div>
-
-              <div className="relative h-24 landscape:h-[26dvh] landscape:min-h-[72px] landscape:max-h-[108px] w-full">
+            <div className="px-2 py-1.5 bg-slate-950 border-t border-slate-800 select-none touch-none shrink-0">
+              <div className="relative h-[84px] w-full">
                 {/* White Keys (14) */}
                 <div
                   className="grid h-full gap-[1px]"

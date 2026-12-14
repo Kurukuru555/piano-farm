@@ -9,7 +9,7 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.14.1';
+export const APP_VERSION = '2026.12.14.2';
 export const RELEASE_DATE = '2026年12月14日';
 export const RELEASE_TITLE = 'コード学習マリオ＆ぴあのポン全16曲！';
 
@@ -22,9 +22,9 @@ export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   },
   {
     emoji: '🎵',
-    title: 'ぴあのポン！全16曲＆テンポUP周回',
+    title: 'ぴあのポン！全16曲・2オクターブ＆テンポ選択',
     detail:
-      '1ステージ1曲弾き切りに対応！最初はゆっくり（×0.75）から始まり、1曲クリアするごとに少しずつテンポアップします。',
+      '1ステージ1曲弾き切りに対応！開始テンポ（×0.60〜×1.20）を選べて1周ごとにテンポUP。エリーゼやカノンなど音域の広い曲は自動で2オクターブ鍵盤になります。',
   },
   {
     emoji: '🌱',

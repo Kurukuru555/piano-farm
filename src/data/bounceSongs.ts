@@ -1,7 +1,7 @@
 export type SongDifficulty = 'easy' | 'normal' | 'challenge';
 
 export interface SongStep {
-  midi: number; // 60 (C4) .. 72 (C5)
+  midi: number; // 1-oct: 60..72 (C4..C5), 2-oct: 60..83 (C4..B5)
   beats: number; // relative beat duration until next note
 }
 
@@ -10,18 +10,20 @@ export interface BounceSong {
   title: string;
   difficulty: SongDifficulty;
   hasBlackKeys: boolean;
+  twoOctaves: boolean;
   baseBeatMs: number; // 1.0x beat duration in ms
   baseFallSpeed: number; // 1.0x ball fall speed in px/s
   steps: SongStep[];
 }
 
 export const BOUNCE_SONGS: BounceSong[] = [
-  // ==================== ★ かんたん (5曲・白鍵のみ) ====================
+  // ==================== ★ かんたん (5曲・白鍵1オクターブ) ====================
   {
     id: 'twinkle',
     title: '✨ きらきら星',
     difficulty: 'easy',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 740,
     baseFallSpeed: 122,
     steps: [
@@ -40,6 +42,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🐸 かえるの合唱',
     difficulty: 'easy',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 720,
     baseFallSpeed: 122,
     steps: [
@@ -57,6 +60,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🌷 チューリップ',
     difficulty: 'easy',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 740,
     baseFallSpeed: 122,
     steps: [
@@ -75,6 +79,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🦋 ちょうちょう',
     difficulty: 'easy',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 730,
     baseFallSpeed: 124,
     steps: [
@@ -93,6 +98,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🐝 ぶんぶんぶん',
     difficulty: 'easy',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 720,
     baseFallSpeed: 124,
     steps: [
@@ -113,6 +119,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎶 よろこびの歌',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 660,
     baseFallSpeed: 138,
     steps: [
@@ -131,6 +138,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎺 聖者の行進',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 650,
     baseFallSpeed: 140,
     steps: [
@@ -149,6 +157,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎹 メヌエット (ハ長調)',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 660,
     baseFallSpeed: 140,
     steps: [
@@ -166,13 +175,14 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎂 ハッピーバースデー',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: true, // Authentic G4..G5 range!
     baseBeatMs: 680,
     baseFallSpeed: 136,
     steps: [
-      { midi: 60, beats: 0.75 }, { midi: 60, beats: 0.5 }, { midi: 62, beats: 1.25 }, { midi: 60, beats: 1.25 }, { midi: 65, beats: 1.25 }, { midi: 64, beats: 2.25 },
-      { midi: 60, beats: 0.75 }, { midi: 60, beats: 0.5 }, { midi: 62, beats: 1.25 }, { midi: 60, beats: 1.25 }, { midi: 67, beats: 1.25 }, { midi: 65, beats: 2.25 },
-      { midi: 60, beats: 0.75 }, { midi: 60, beats: 0.5 }, { midi: 72, beats: 1.25 }, { midi: 69, beats: 1.25 }, { midi: 65, beats: 1.25 }, { midi: 64, beats: 1.25 }, { midi: 62, beats: 2.0 },
-      { midi: 71, beats: 0.75 }, { midi: 71, beats: 0.5 }, { midi: 69, beats: 1.25 }, { midi: 65, beats: 1.25 }, { midi: 67, beats: 1.25 }, { midi: 65, beats: 2.5 },
+      { midi: 67, beats: 0.75 }, { midi: 67, beats: 0.5 }, { midi: 69, beats: 1.25 }, { midi: 67, beats: 1.25 }, { midi: 72, beats: 1.25 }, { midi: 71, beats: 2.25 },
+      { midi: 67, beats: 0.75 }, { midi: 67, beats: 0.5 }, { midi: 69, beats: 1.25 }, { midi: 67, beats: 1.25 }, { midi: 74, beats: 1.25 }, { midi: 72, beats: 2.25 },
+      { midi: 67, beats: 0.75 }, { midi: 67, beats: 0.5 }, { midi: 79, beats: 1.25 }, { midi: 76, beats: 1.25 }, { midi: 72, beats: 1.25 }, { midi: 71, beats: 1.25 }, { midi: 69, beats: 2.0 },
+      { midi: 77, beats: 0.75 }, { midi: 77, beats: 0.5 }, { midi: 76, beats: 1.25 }, { midi: 72, beats: 1.25 }, { midi: 74, beats: 1.25 }, { midi: 72, beats: 2.5 },
     ],
   },
   {
@@ -180,6 +190,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🔔 ジングルベル',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 640,
     baseFallSpeed: 142,
     steps: [
@@ -196,6 +207,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🌸 さくらさくら',
     difficulty: 'normal',
     hasBlackKeys: false,
+    twoOctaves: false,
     baseBeatMs: 700,
     baseFallSpeed: 132,
     steps: [
@@ -210,22 +222,23 @@ export const BOUNCE_SONGS: BounceSong[] = [
     ],
   },
 
-  // ==================== ★★★ むずかしい (5曲・黒鍵あり) ====================
+  // ==================== ★★★ むずかしい (5曲・黒鍵＆本格2オクターブ) ====================
   {
     id: 'fur_elise',
     title: '🌹 エリーゼのために',
     difficulty: 'challenge',
     hasBlackKeys: true,
+    twoOctaves: true, // Authentic C4..E5 range!
     baseBeatMs: 620,
     baseFallSpeed: 150,
     steps: [
-      { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
-      { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
+      { midi: 76, beats: 0.75 }, { midi: 75, beats: 0.75 }, { midi: 76, beats: 0.75 }, { midi: 75, beats: 0.75 },
+      { midi: 76, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 72, beats: 0.75 },
       { midi: 69, beats: 1.75 },
       { midi: 60, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 71, beats: 1.75 },
       { midi: 64, beats: 0.75 }, { midi: 68, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 72, beats: 1.75 },
-      { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
-      { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
+      { midi: 76, beats: 0.75 }, { midi: 75, beats: 0.75 }, { midi: 76, beats: 0.75 }, { midi: 75, beats: 0.75 },
+      { midi: 76, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 72, beats: 0.75 },
       { midi: 69, beats: 2.0 },
     ],
   },
@@ -234,14 +247,15 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '⚡ トルコ行進曲',
     difficulty: 'challenge',
     hasBlackKeys: true,
+    twoOctaves: true, // Authentic E4..F5 range!
     baseBeatMs: 600,
     baseFallSpeed: 155,
     steps: [
       { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
       { midi: 72, beats: 1.6 },
-      { midi: 62, beats: 0.65 }, { midi: 60, beats: 0.65 }, { midi: 71, beats: 0.65 }, { midi: 60, beats: 0.65 },
-      { midi: 64, beats: 1.6 },
-      { midi: 65, beats: 0.65 }, { midi: 64, beats: 0.65 }, { midi: 63, beats: 0.65 }, { midi: 64, beats: 0.65 },
+      { midi: 74, beats: 0.65 }, { midi: 72, beats: 0.65 }, { midi: 71, beats: 0.65 }, { midi: 72, beats: 0.65 },
+      { midi: 76, beats: 1.6 },
+      { midi: 77, beats: 0.65 }, { midi: 76, beats: 0.65 }, { midi: 75, beats: 0.65 }, { midi: 76, beats: 0.65 },
       { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
       { midi: 72, beats: 1.5 }, { midi: 69, beats: 1.0 }, { midi: 72, beats: 1.0 }, { midi: 67, beats: 1.0 },
       { midi: 69, beats: 1.0 }, { midi: 67, beats: 1.0 }, { midi: 66, beats: 1.0 }, { midi: 64, beats: 2.0 },
@@ -252,15 +266,16 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🐱 ねこふんじゃった',
     difficulty: 'challenge',
     hasBlackKeys: true,
+    twoOctaves: true, // Authentic F4..F#5 range!
     baseBeatMs: 610,
     baseFallSpeed: 152,
     steps: [
-      { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 66, beats: 1.2 }, { midi: 66, beats: 1.2 },
-      { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 66, beats: 1.2 }, { midi: 66, beats: 1.2 },
-      { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 66, beats: 1.0 }, { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 66, beats: 1.0 },
+      { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 66, beats: 1.2 }, { midi: 66, beats: 1.2 },
+      { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 66, beats: 1.2 }, { midi: 66, beats: 1.2 },
+      { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 66, beats: 1.0 }, { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 66, beats: 1.0 },
       { midi: 68, beats: 0.8 }, { midi: 66, beats: 0.8 }, { midi: 65, beats: 1.2 }, { midi: 65, beats: 1.2 },
-      { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 65, beats: 1.2 }, { midi: 65, beats: 1.2 },
-      { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 65, beats: 1.0 }, { midi: 63, beats: 0.7 }, { midi: 61, beats: 0.7 }, { midi: 65, beats: 1.0 },
+      { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 65, beats: 1.2 }, { midi: 65, beats: 1.2 },
+      { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 65, beats: 1.0 }, { midi: 75, beats: 0.7 }, { midi: 73, beats: 0.7 }, { midi: 65, beats: 1.0 },
       { midi: 66, beats: 0.9 }, { midi: 70, beats: 1.8 },
     ],
   },
@@ -269,16 +284,17 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎼 カノン (パッヘルベル)',
     difficulty: 'challenge',
     hasBlackKeys: true,
+    twoOctaves: true, // Authentic A4..A5 range!
     baseBeatMs: 660,
     baseFallSpeed: 146,
     steps: [
-      { midi: 66, beats: 1.5 }, { midi: 64, beats: 1.5 }, { midi: 62, beats: 1.5 }, { midi: 61, beats: 1.5 },
-      { midi: 71, beats: 1.5 }, { midi: 69, beats: 1.5 }, { midi: 71, beats: 1.5 }, { midi: 61, beats: 1.5 },
-      { midi: 62, beats: 0.75 }, { midi: 66, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 },
-      { midi: 66, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 66, beats: 0.75 }, { midi: 64, beats: 0.75 },
-      { midi: 62, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 69, beats: 0.75 },
-      { midi: 67, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 },
-      { midi: 66, beats: 1.0 }, { midi: 64, beats: 1.0 }, { midi: 62, beats: 2.0 },
+      { midi: 78, beats: 1.5 }, { midi: 76, beats: 1.5 }, { midi: 74, beats: 1.5 }, { midi: 73, beats: 1.5 },
+      { midi: 71, beats: 1.5 }, { midi: 69, beats: 1.5 }, { midi: 71, beats: 1.5 }, { midi: 73, beats: 1.5 },
+      { midi: 74, beats: 0.75 }, { midi: 78, beats: 0.75 }, { midi: 81, beats: 0.75 }, { midi: 79, beats: 0.75 },
+      { midi: 78, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 78, beats: 0.75 }, { midi: 76, beats: 0.75 },
+      { midi: 74, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 69, beats: 0.75 },
+      { midi: 79, beats: 0.75 }, { midi: 78, beats: 0.75 }, { midi: 76, beats: 0.75 }, { midi: 74, beats: 0.75 },
+      { midi: 78, beats: 1.0 }, { midi: 76, beats: 1.0 }, { midi: 74, beats: 2.0 },
     ],
   },
   {
@@ -286,13 +302,14 @@ export const BOUNCE_SONGS: BounceSong[] = [
     title: '🎭 エンターテイナー',
     difficulty: 'challenge',
     hasBlackKeys: true,
+    twoOctaves: true, // Authentic D4..E5 range!
     baseBeatMs: 610,
     baseFallSpeed: 152,
     steps: [
       { midi: 62, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.25 },
       { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.25 }, { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.75 },
-      { midi: 72, beats: 0.75 }, { midi: 72, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 },
-      { midi: 64, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 64, beats: 1.25 }, { midi: 62, beats: 1.25 },
+      { midi: 72, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 75, beats: 0.75 }, { midi: 76, beats: 0.75 },
+      { midi: 72, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 76, beats: 1.25 }, { midi: 71, beats: 0.75 }, { midi: 74, beats: 0.75 }, { midi: 72, beats: 1.5 },
       { midi: 62, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.25 },
       { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.25 }, { midi: 64, beats: 0.75 }, { midi: 72, beats: 1.75 },
       { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 60, beats: 2.0 },

@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Gamepad2, Heart, Infinity as InfinityIcon, Play, RotateCcw, Square, Trophy, X } from 'lucide-react';
+import {
+  Flame,
+  Gamepad2,
+  Heart,
+  Infinity as InfinityIcon,
+  Play,
+  RotateCcw,
+  Square,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   BOUNCE_SONGS,
   BOUNCE_SONGS_BY_DIFFICULTY,
@@ -24,6 +34,7 @@ interface PianoBounceGameProps {
 interface KeyDef {
   midi: number;
   solfege: string;
+  octTag?: string;
   drumLabel: string;
   drumMidi: number; // GM Drum MIDI note (36..48)
   isBlack: boolean;
@@ -32,18 +43,19 @@ interface KeyDef {
   drumColor: string;
 }
 
-const WHITE_KEYS: KeyDef[] = [
-  { midi: 60, drumMidi: 36, solfege: 'ド', drumLabel: 'キック', isBlack: false, xRatio: 0.5 / 8, color: '#ef4444', drumColor: '#ef4444' },
+// 1-Octave board (C4..C5: 8 white keys + 5 black keys) — also used for GM Drum Mode
+const WHITE_KEYS_1OCT: KeyDef[] = [
+  { midi: 60, drumMidi: 36, solfege: 'ド', octTag: 'C4', drumLabel: 'キック', isBlack: false, xRatio: 0.5 / 8, color: '#ef4444', drumColor: '#ef4444' },
   { midi: 62, drumMidi: 38, solfege: 'レ', drumLabel: 'スネア', isBlack: false, xRatio: 1.5 / 8, color: '#f97316', drumColor: '#f59e0b' },
   { midi: 64, drumMidi: 40, solfege: 'ミ', drumLabel: 'Eスネ', isBlack: false, xRatio: 2.5 / 8, color: '#eab308', drumColor: '#fb923c' },
   { midi: 65, drumMidi: 41, solfege: 'ファ', drumLabel: 'Lタム', isBlack: false, xRatio: 3.5 / 8, color: '#22c55e', drumColor: '#a855f7' },
   { midi: 67, drumMidi: 43, solfege: 'ソ', drumLabel: 'Fタム', isBlack: false, xRatio: 4.5 / 8, color: '#06b6d4', drumColor: '#8b5cf6' },
   { midi: 69, drumMidi: 45, solfege: 'ラ', drumLabel: 'Mタム', isBlack: false, xRatio: 5.5 / 8, color: '#3b82f6', drumColor: '#6366f1' },
   { midi: 71, drumMidi: 47, solfege: 'シ', drumLabel: 'Hタム', isBlack: false, xRatio: 6.5 / 8, color: '#8b5cf6', drumColor: '#3b82f6' },
-  { midi: 72, drumMidi: 48, solfege: 'ド', drumLabel: 'クラッシュ', isBlack: false, xRatio: 7.5 / 8, color: '#ec4899', drumColor: '#eab308' },
+  { midi: 72, drumMidi: 48, solfege: 'ド', octTag: 'C5', drumLabel: 'クラッシュ', isBlack: false, xRatio: 7.5 / 8, color: '#ec4899', drumColor: '#eab308' },
 ];
 
-const BLACK_KEYS: KeyDef[] = [
+const BLACK_KEYS_1OCT: KeyDef[] = [
   { midi: 61, drumMidi: 37, solfege: 'ド#', drumLabel: 'リム', isBlack: true, xRatio: 1 / 8, color: '#fb7185', drumColor: '#f43f5e' },
   { midi: 63, drumMidi: 39, solfege: 'レ#', drumLabel: 'クラップ', isBlack: true, xRatio: 2 / 8, color: '#fbbf24', drumColor: '#ec4899' },
   { midi: 66, drumMidi: 42, solfege: 'ファ#', drumLabel: 'HH閉', isBlack: true, xRatio: 4 / 8, color: '#34d399', drumColor: '#06b6d4' },
@@ -51,9 +63,54 @@ const BLACK_KEYS: KeyDef[] = [
   { midi: 70, drumMidi: 46, solfege: 'ラ#', drumLabel: 'HH開', isBlack: true, xRatio: 6 / 8, color: '#a78bfa', drumColor: '#14b8a6' },
 ];
 
-const ALL_KEYS: KeyDef[] = [...WHITE_KEYS, ...BLACK_KEYS];
-const KEY_BY_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.midi, k]));
-const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.drumMidi, k]));
+// 2-Octave board (C4..B5: 14 white keys + 10 black keys) for authentic wider-range melodies
+const WHITE_KEYS_2OCT: KeyDef[] = [
+  { midi: 60, drumMidi: 36, solfege: 'ド', octTag: 'C4', drumLabel: '', isBlack: false, xRatio: 0.5 / 14, color: '#ef4444', drumColor: '#ef4444' },
+  { midi: 62, drumMidi: 38, solfege: 'レ', drumLabel: '', isBlack: false, xRatio: 1.5 / 14, color: '#f97316', drumColor: '#f97316' },
+  { midi: 64, drumMidi: 40, solfege: 'ミ', drumLabel: '', isBlack: false, xRatio: 2.5 / 14, color: '#eab308', drumColor: '#eab308' },
+  { midi: 65, drumMidi: 41, solfege: 'ファ', drumLabel: '', isBlack: false, xRatio: 3.5 / 14, color: '#22c55e', drumColor: '#22c55e' },
+  { midi: 67, drumMidi: 43, solfege: 'ソ', drumLabel: '', isBlack: false, xRatio: 4.5 / 14, color: '#06b6d4', drumColor: '#06b6d4' },
+  { midi: 69, drumMidi: 45, solfege: 'ラ', drumLabel: '', isBlack: false, xRatio: 5.5 / 14, color: '#3b82f6', drumColor: '#3b82f6' },
+  { midi: 71, drumMidi: 47, solfege: 'シ', drumLabel: '', isBlack: false, xRatio: 6.5 / 14, color: '#8b5cf6', drumColor: '#8b5cf6' },
+  { midi: 72, drumMidi: 48, solfege: 'ド', octTag: 'C5', drumLabel: '', isBlack: false, xRatio: 7.5 / 14, color: '#ec4899', drumColor: '#ec4899' },
+  { midi: 74, drumMidi: 38, solfege: 'レ', drumLabel: '', isBlack: false, xRatio: 8.5 / 14, color: '#f97316', drumColor: '#f97316' },
+  { midi: 76, drumMidi: 40, solfege: 'ミ', drumLabel: '', isBlack: false, xRatio: 9.5 / 14, color: '#eab308', drumColor: '#eab308' },
+  { midi: 77, drumMidi: 41, solfege: 'ファ', drumLabel: '', isBlack: false, xRatio: 10.5 / 14, color: '#22c55e', drumColor: '#22c55e' },
+  { midi: 79, drumMidi: 43, solfege: 'ソ', drumLabel: '', isBlack: false, xRatio: 11.5 / 14, color: '#06b6d4', drumColor: '#06b6d4' },
+  { midi: 81, drumMidi: 45, solfege: 'ラ', drumLabel: '', isBlack: false, xRatio: 12.5 / 14, color: '#3b82f6', drumColor: '#3b82f6' },
+  { midi: 83, drumMidi: 47, solfege: 'シ', drumLabel: '', isBlack: false, xRatio: 13.5 / 14, color: '#8b5cf6', drumColor: '#8b5cf6' },
+];
+
+const BLACK_KEYS_2OCT: KeyDef[] = [
+  { midi: 61, drumMidi: 37, solfege: 'ド#', drumLabel: '', isBlack: true, xRatio: 1 / 14, color: '#fb7185', drumColor: '#fb7185' },
+  { midi: 63, drumMidi: 39, solfege: 'レ#', drumLabel: '', isBlack: true, xRatio: 2 / 14, color: '#fbbf24', drumColor: '#fbbf24' },
+  { midi: 66, drumMidi: 42, solfege: 'ファ#', drumLabel: '', isBlack: true, xRatio: 4 / 14, color: '#34d399', drumColor: '#34d399' },
+  { midi: 68, drumMidi: 44, solfege: 'ソ#', drumLabel: '', isBlack: true, xRatio: 5 / 14, color: '#38bdf8', drumColor: '#38bdf8' },
+  { midi: 70, drumMidi: 46, solfege: 'ラ#', drumLabel: '', isBlack: true, xRatio: 6 / 14, color: '#a78bfa', drumColor: '#a78bfa' },
+  { midi: 73, drumMidi: 37, solfege: 'ド#', drumLabel: '', isBlack: true, xRatio: 8 / 14, color: '#fb7185', drumColor: '#fb7185' },
+  { midi: 75, drumMidi: 39, solfege: 'レ#', drumLabel: '', isBlack: true, xRatio: 9 / 14, color: '#fbbf24', drumColor: '#fbbf24' },
+  { midi: 78, drumMidi: 42, solfege: 'ファ#', drumLabel: '', isBlack: true, xRatio: 11 / 14, color: '#34d399', drumColor: '#34d399' },
+  { midi: 80, drumMidi: 44, solfege: 'ソ#', drumLabel: '', isBlack: true, xRatio: 12 / 14, color: '#38bdf8', drumColor: '#38bdf8' },
+  { midi: 82, drumMidi: 46, solfege: 'ラ#', drumLabel: '', isBlack: true, xRatio: 13 / 14, color: '#a78bfa', drumColor: '#a78bfa' },
+];
+
+const KEY_BY_MIDI_1OCT = new Map<number, KeyDef>(
+  [...WHITE_KEYS_1OCT, ...BLACK_KEYS_1OCT].map((k) => [k.midi, k])
+);
+const KEY_BY_MIDI_2OCT = new Map<number, KeyDef>(
+  [...WHITE_KEYS_2OCT, ...BLACK_KEYS_2OCT].map((k) => [k.midi, k])
+);
+const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(
+  [...WHITE_KEYS_1OCT, ...BLACK_KEYS_1OCT].map((k) => [k.drumMidi, k])
+);
+
+const START_TEMPO_OPTIONS: Array<{ value: number; label: string }> = [
+  { value: 0.6, label: '×0.60' },
+  { value: 0.75, label: '×0.75' },
+  { value: 0.9, label: '×0.90' },
+  { value: 1.05, label: '×1.05' },
+  { value: 1.2, label: '×1.20' },
+];
 
 const DRUM_LEVEL_CONFIG: Record<
   DrumLevel,
@@ -99,8 +156,8 @@ const DRUM_LEVEL_CONFIG: Record<
   },
 };
 
-function getLapTempoMult(lap: number): number {
-  return Math.min(1.95, Number((0.75 + (lap - 1) * 0.15).toFixed(2)));
+function getLapTempoMult(startTempo: number, lap: number): number {
+  return Math.min(2.2, Number((startTempo + (lap - 1) * 0.15).toFixed(2)));
 }
 
 interface Ball {
@@ -152,6 +209,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [drumLevel, setDrumLevel] = useState<DrumLevel>('easy');
   const [selectedSongId, setSelectedSongId] = useState<string>(BOUNCE_SONGS[0].id);
   const [practiceMode, setPracticeMode] = useState(false);
+  const [startTempo, setStartTempo] = useState<number>(0.75);
 
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
@@ -170,7 +228,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   );
 
   const isDrumMode = difficulty === 'drum';
-  const tempoMult = getLapTempoMult(lap);
+  const useTwoOctaves = !isDrumMode && selectedSong.twoOctaves;
+  const tempoMult = getLapTempoMult(startTempo, lap);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ballsRef = useRef<Ball[]>([]);
@@ -181,6 +240,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const drumLevelRef = useRef(drumLevel);
   const songRef = useRef<BounceSong>(selectedSong);
   const practiceModeRef = useRef(practiceMode);
+  const startTempoRef = useRef(startTempo);
 
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
@@ -215,6 +275,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   useEffect(() => {
     practiceModeRef.current = practiceMode;
   }, [practiceMode]);
+  useEffect(() => {
+    startTempoRef.current = startTempo;
+  }, [startTempo]);
 
   const flashKey = useCallback((midi: number, state: 'hit' | 'miss' | 'press') => {
     setLitKeys((prev) => ({ ...prev, [midi]: state }));
@@ -239,65 +302,74 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     }
   }, [onFinishScore]);
 
-  const startGame = useCallback(
-    (overrideSong?: BounceSong) => {
-      if (overrideSong) {
-        setSelectedSongId(overrideSong.id);
-        songRef.current = overrideSong;
-      }
-      ballsRef.current = [];
-      sparksRef.current = [];
-      textsRef.current = [];
-      scoreRef.current = 0;
-      comboRef.current = 0;
-      maxComboRef.current = 0;
-      bouncedRef.current = 0;
-      livesRef.current = 3;
-      lapRef.current = 1;
-      rewardGivenRef.current = false;
-      lastSpawnMsRef.current = performance.now();
-      nextSpawnDelayMsRef.current = 550;
-      drumStepIndexRef.current = 0;
-      drumPatternIndexRef.current = 0;
-      melodyStepIdxRef.current = 0;
-      awaitingLapEndRef.current = false;
-      lapPauseUntilRef.current = 0;
+  const startGame = useCallback((overrideSong?: BounceSong) => {
+    if (overrideSong) {
+      setSelectedSongId(overrideSong.id);
+      songRef.current = overrideSong;
+    }
+    ballsRef.current = [];
+    sparksRef.current = [];
+    textsRef.current = [];
+    scoreRef.current = 0;
+    comboRef.current = 0;
+    maxComboRef.current = 0;
+    bouncedRef.current = 0;
+    livesRef.current = 3;
+    lapRef.current = 1;
+    rewardGivenRef.current = false;
+    lastSpawnMsRef.current = performance.now();
+    nextSpawnDelayMsRef.current = 550;
+    drumStepIndexRef.current = 0;
+    drumPatternIndexRef.current = 0;
+    melodyStepIdxRef.current = 0;
+    awaitingLapEndRef.current = false;
+    lapPauseUntilRef.current = 0;
 
-      setScore(0);
-      setCombo(0);
-      setMaxCombo(0);
-      setBouncedCount(0);
-      setLives(3);
-      setLap(1);
-      setSongStepProgress(0);
-      setLapBanner(null);
-      phaseRef.current = 'playing';
-      setPhase('playing');
-      playSfx('tap');
+    setScore(0);
+    setCombo(0);
+    setMaxCombo(0);
+    setBouncedCount(0);
+    setLives(3);
+    setLap(1);
+    setSongStepProgress(0);
+    setLapBanner(null);
+    phaseRef.current = 'playing';
+    setPhase('playing');
+    playSfx('tap');
+  }, []);
+
+  const mapIncomingNoteToBoard = useCallback(
+    (rawMidi: number, drumMode: boolean, twoOct: boolean): number => {
+      if (drumMode) {
+        if (rawMidi >= 36 && rawMidi <= 48) return rawMidi + 24;
+        if (rawMidi === 49) return 72;
+        if (rawMidi === 51) return 70;
+        if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
+        const pc = ((rawMidi % 12) + 12) % 12;
+        return 60 + pc;
+      }
+
+      if (twoOct) {
+        let m = rawMidi;
+        while (m < 60) m += 12;
+        while (m > 83) m -= 12;
+        return m;
+      }
+
+      if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
+      const pc = ((rawMidi % 12) + 12) % 12;
+      return 60 + pc;
     },
     []
   );
 
-  const mapIncomingNoteToBoard = useCallback((rawMidi: number, drumMode: boolean): number => {
-    if (drumMode) {
-      if (rawMidi >= 36 && rawMidi <= 48) return rawMidi + 24;
-      if (rawMidi === 49) return 72;
-      if (rawMidi === 51) return 70;
-      if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
-      const pc = ((rawMidi % 12) + 12) % 12;
-      return 60 + pc;
-    }
-
-    if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
-    const pc = ((rawMidi % 12) + 12) % 12;
-    return 60 + pc;
-  }, []);
-
   const handleKeyInput = useCallback(
     (rawMidi: number, velocity: number, fromTouch: boolean) => {
       const drumMode = difficultyRef.current === 'drum';
-      const mapped = mapIncomingNoteToBoard(rawMidi, drumMode);
-      const keyDef = KEY_BY_MIDI.get(mapped);
+      const twoOct = !drumMode && songRef.current.twoOctaves;
+      const mapped = mapIncomingNoteToBoard(rawMidi, drumMode, twoOct);
+      const keyMap = twoOct ? KEY_BY_MIDI_2OCT : KEY_BY_MIDI_1OCT;
+      const keyDef = keyMap.get(mapped);
 
       if (drumMode) {
         const gmNote = keyDef ? keyDef.drumMidi : 36;
@@ -318,6 +390,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           if (b.midi === mapped) return true;
           if (
             !drumMode &&
+            !twoOct &&
             (mapped === 60 || mapped === 72) &&
             (b.midi === 60 || b.midi === 72) &&
             rawMidi !== 60 &&
@@ -340,7 +413,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
           const kx = (keyDef ? keyDef.xRatio : 0.5) * CANVAS_W;
           if (practiceModeRef.current) {
-            // Practice mode: never lose life, never stop
             textsRef.current.push({
               x: kx,
               y: HIT_LINE_Y - 12,
@@ -382,7 +454,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       if (!practiceModeRef.current) {
         const basePts = isPerfect ? 150 : 100;
         const comboBonus = Math.min(200, comboRef.current * 10);
-        const tempoBonus = Math.round((basePts + comboBonus) * getLapTempoMult(lapRef.current));
+        const tempoBonus = Math.round(
+          (basePts + comboBonus) * getLapTempoMult(startTempoRef.current, lapRef.current)
+        );
         scoreRef.current += tempoBonus;
         setScore(scoreRef.current);
       }
@@ -441,11 +515,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       const ctx = canvas?.getContext('2d');
 
       if (ctx) {
+        const mode = difficultyRef.current;
+        const twoOct = mode !== 'drum' && songRef.current.twoOctaves;
+
         if (phaseRef.current === 'playing') {
-          const mode = difficultyRef.current;
           const drumCfg = DRUM_LEVEL_CONFIG[drumLevelRef.current];
           const song = songRef.current;
-          const currentTempo = getLapTempoMult(lapRef.current);
+          const currentTempo = getLapTempoMult(startTempoRef.current, lapRef.current);
 
           if (mode === 'drum') {
             const speedBoost = 1 + Math.min(0.3, bouncedRef.current * 0.004);
@@ -486,7 +562,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               }
             }
           } else {
-            // Single-song stage with tempo-up laps!
             if (lapPauseUntilRef.current > 0) {
               if (now >= lapPauseUntilRef.current) {
                 lapPauseUntilRef.current = 0;
@@ -495,13 +570,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 nextSpawnDelayMsRef.current = 350;
               }
             } else if (awaitingLapEndRef.current) {
-              // Wait until all remaining unbounced balls from this lap finish
               const anyRemaining = ballsRef.current.some((b) => !b.bounced);
               if (!anyRemaining) {
                 awaitingLapEndRef.current = false;
                 const finishedLap = lapRef.current;
                 const nextLap = finishedLap + 1;
-                const nextTempo = getLapTempoMult(nextLap);
+                const nextTempo = getLapTempoMult(startTempoRef.current, nextLap);
                 lapRef.current = nextLap;
                 melodyStepIdxRef.current = 0;
                 setLap(nextLap);
@@ -517,7 +591,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               const stepId = nextStepIdRef.current++;
               const step = song.steps[melodyStepIdxRef.current];
               if (step) {
-                const chosen = KEY_BY_MIDI.get(step.midi) || WHITE_KEYS[0];
+                const keyMap = song.twoOctaves ? KEY_BY_MIDI_2OCT : KEY_BY_MIDI_1OCT;
+                const chosen = keyMap.get(step.midi) || WHITE_KEYS_1OCT[0];
                 ballsRef.current.push({
                   id: nextBallIdRef.current++,
                   stepId,
@@ -540,7 +615,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   awaitingLapEndRef.current = true;
                 } else {
                   nextSpawnDelayMsRef.current = Math.max(
-                    220,
+                    200,
                     (song.baseBeatMs * step.beats) / currentTempo
                   );
                 }
@@ -565,7 +640,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 comboRef.current = 0;
                 setCombo(0);
                 if (practiceModeRef.current) {
-                  // Practice mode: don't lose life, keep going smoothly
                   textsRef.current.push({
                     x: b.x * CANVAS_W,
                     y: CANVAS_H - 22,
@@ -596,7 +670,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ballsRef.current = nextBalls;
         }
 
-        // Update sparks & texts
+        // Sparks & floating texts
         sparksRef.current = sparksRef.current
           .map((s) => ({
             ...s,
@@ -615,9 +689,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           }))
           .filter((t) => t.life > 0);
 
-        // Render background
+        // Background
         const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-        if (difficultyRef.current === 'drum') {
+        if (mode === 'drum') {
           bgGrad.addColorStop(0, '#0f172a');
           bgGrad.addColorStop(0.7, '#3b0764');
           bgGrad.addColorStop(1, '#7c2d12');
@@ -629,26 +703,34 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-        // Lane guides
+        // Vertical lane guides (14 for 2-octave, 8 for 1-octave/drum)
+        const laneCount = twoOct ? 14 : 8;
         ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.lineWidth = 1;
-        for (let i = 1; i < 8; i++) {
-          const lx = (CANVAS_W / 8) * i;
+        for (let i = 1; i < laneCount; i++) {
+          const lx = (CANVAS_W / laneCount) * i;
           ctx.beginPath();
           ctx.moveTo(lx, 0);
           ctx.lineTo(lx, CANVAS_H);
           ctx.stroke();
         }
+        // Subtle octave divider line between B4 and C5 in 2-octave mode
+        if (twoOct) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(CANVAS_W / 2, 0);
+          ctx.lineTo(CANVAS_W / 2, CANVAS_H);
+          ctx.stroke();
+        }
 
         // Bounce zone
         ctx.fillStyle =
-          difficultyRef.current === 'drum'
-            ? 'rgba(251, 191, 36, 0.16)'
-            : 'rgba(16, 185, 129, 0.16)';
+          mode === 'drum' ? 'rgba(251, 191, 36, 0.16)' : 'rgba(16, 185, 129, 0.16)';
         ctx.fillRect(0, BOUNCE_TOP_Y, CANVAS_W, BOUNCE_BOTTOM_Y - BOUNCE_TOP_Y);
 
         ctx.save();
-        ctx.strokeStyle = difficultyRef.current === 'drum' ? '#fbbf24' : '#34d399';
+        ctx.strokeStyle = mode === 'drum' ? '#fbbf24' : '#34d399';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
@@ -661,7 +743,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.font = 'bold 10px sans-serif';
         ctx.textAlign = 'right';
         ctx.fillText(
-          difficultyRef.current === 'drum'
+          mode === 'drum'
             ? '▲ 同時押しOK！ここでビートを刻もう！'
             : '▲ ここで鍵盤を弾いてはねかえす！',
           CANVAS_W - 8,
@@ -698,14 +780,15 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           const px = b.x * CANVAS_W;
           const py = b.y;
           const inZone = !b.bounced && py >= BOUNCE_TOP_Y && py <= BOUNCE_BOTTOM_Y;
-          const radius = b.bounced ? 18 : inZone ? 21 : 18;
+          const baseR = twoOct ? 14 : 18;
+          const radius = b.bounced ? baseR : inZone ? baseR + 2.5 : baseR;
 
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, b.alpha));
 
           if (inZone) {
             ctx.beginPath();
-            ctx.arc(px, py, radius + 5, 0, Math.PI * 2);
+            ctx.arc(px, py, radius + 4.5, 0, Math.PI * 2);
             ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
             ctx.fill();
           }
@@ -714,17 +797,21 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.fillStyle = b.color;
           ctx.fill();
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.strokeStyle = '#ffffff';
           ctx.stroke();
 
           ctx.beginPath();
-          ctx.arc(px - 5, py - 6, 4.5, 0, Math.PI * 2);
+          ctx.arc(px - radius * 0.28, py - radius * 0.32, radius * 0.24, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(255,255,255,0.45)';
           ctx.fill();
 
           ctx.fillStyle = '#ffffff';
-          ctx.font = b.label.length >= 4 ? '900 8.5px sans-serif' : '900 10.5px sans-serif';
+          ctx.font = twoOct
+            ? '900 8px sans-serif'
+            : b.label.length >= 4
+              ? '900 8.5px sans-serif'
+              : '900 10.5px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(b.label, px, py + 1);
@@ -763,6 +850,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
   const currentTabSongs = !isDrumMode ? BOUNCE_SONGS_BY_DIFFICULTY[difficulty] : [];
   const showBlackLabels = isDrumMode || selectedSong.hasBlackKeys;
+  const activeWhiteKeys = useTwoOctaves ? WHITE_KEYS_2OCT : WHITE_KEYS_1OCT;
+  const activeBlackKeys = useTwoOctaves ? BLACK_KEYS_2OCT : BLACK_KEYS_1OCT;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2">
@@ -785,8 +874,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 {isDrumMode
                   ? '📱 スマホドラム音源（GM配列）'
                   : bleConnected
-                    ? '🎹 PX-S1100 鍵盤でプレイOK！'
-                    : '📱 画面鍵盤タップでプレイ中'}
+                    ? `🎹 PX-S1100 鍵盤でプレイOK（${useTwoOctaves ? '2オクターブ' : '1オクターブ'}）`
+                    : `📱 画面鍵盤タップでプレイ中（${useTwoOctaves ? '2オクターブ' : '1オクターブ'}）`}
               </div>
             </div>
           </div>
@@ -813,7 +902,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           </div>
         </div>
 
-        {/* HUD: Score / Practice badge, Combo, Lives, High Score */}
+        {/* HUD */}
         <div className="px-3 py-1.5 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold">
           <div className="flex items-center gap-2.5">
             {practiceMode ? (
@@ -863,7 +952,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           </div>
         </div>
 
-        {/* Song Progress & Tempo Bar (during Melody play) */}
+        {/* Song Progress & Tempo Bar */}
         {phase === 'playing' && !isDrumMode && (
           <div className="px-3 py-1 bg-slate-950 border-b border-slate-800 flex items-center gap-2 text-[10px] text-amber-100">
             <span className="font-black truncate max-w-[44%]">{selectedSong.title}</span>
@@ -874,7 +963,10 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               <div
                 className="h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-150"
                 style={{
-                  width: `${Math.min(100, Math.round((songStepProgress / selectedSong.steps.length) * 100))}%`,
+                  width: `${Math.min(
+                    100,
+                    Math.round((songStepProgress / selectedSong.steps.length) * 100)
+                  )}%`,
                 }}
               />
             </div>
@@ -905,8 +997,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
           {/* Ready / Stage Select Overlay */}
           {phase === 'ready' && (
-            <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-xs flex flex-col p-3 text-white overflow-y-auto space-y-2.5">
-              {/* Mode Toggle: Scored vs Practice */}
+            <div className="absolute inset-0 bg-slate-950/92 backdrop-blur-xs flex flex-col p-2.5 text-white overflow-y-auto space-y-2">
+              {/* Mode Toggle */}
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
@@ -921,7 +1013,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   }`}
                 >
                   <div className="text-[11px]">🏆 本番モード</div>
-                  <div className="text-[9px] opacity-80">ミスNG・スコア記録</div>
+                  <div className="text-[8.5px] opacity-80">ミスNG・スコア記録</div>
                 </button>
                 <button
                   type="button"
@@ -936,9 +1028,37 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   }`}
                 >
                   <div className="text-[11px]">🌱 練習モード</div>
-                  <div className="text-[9px] opacity-80">ミスOK・止まらない・点数なし</div>
+                  <div className="text-[8.5px] opacity-80">ミスOK・止まらない・点数なし</div>
                 </button>
               </div>
+
+              {/* Start Tempo Selector (for Melody songs) */}
+              {!isDrumMode && (
+                <div className="rounded-xl bg-slate-900/90 border border-slate-700/90 px-2 py-1.5 flex items-center justify-between gap-1.5">
+                  <span className="text-[10px] font-black text-amber-200 shrink-0">
+                    ⏱ 開始テンポ
+                  </span>
+                  <div className="grid grid-cols-5 gap-1 flex-1">
+                    {START_TEMPO_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          playSfx('tap');
+                          setStartTempo(opt.value);
+                        }}
+                        className={`py-1 rounded-lg text-[9.5px] font-black tabular-nums transition-all ${
+                          startTempo === opt.value
+                            ? 'bg-amber-400 text-amber-950 shadow-xs'
+                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Category Tabs */}
               <div className="grid grid-cols-4 gap-1">
@@ -978,15 +1098,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               {/* Song List OR Drum Difficulty */}
               {!isDrumMode ? (
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
-                  <div className="text-[10px] text-amber-200/90 font-bold px-1">
-                    1ステージ1曲弾き切り！ゆっくり（×0.75）からスタートして1周ごとにテンポUP♪
-                  </div>
                   {currentTabSongs.map((s) => {
                     const active = s.id === selectedSong.id;
                     return (
                       <div
                         key={s.id}
-                        className={`rounded-xl px-2.5 py-2 border flex items-center justify-between gap-2 transition-all ${
+                        className={`rounded-xl px-2.5 py-1.5 border flex items-center justify-between gap-2 transition-all ${
                           active
                             ? 'bg-indigo-600/40 border-amber-300'
                             : 'bg-slate-800/80 border-slate-700/80'
@@ -1000,16 +1117,21 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                           }}
                           className="text-left flex-1 min-w-0"
                         >
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1 flex-wrap">
                             <span className="text-xs font-black truncate">{s.title}</span>
+                            {s.twoOctaves && (
+                              <span className="px-1 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[8px] font-black">
+                                2オクターブ
+                              </span>
+                            )}
                             {s.hasBlackKeys && (
-                              <span className="px-1 py-0.5 rounded bg-purple-500/35 text-purple-200 text-[8.5px] font-black">
+                              <span className="px-1 py-0.5 rounded bg-purple-500/35 text-purple-200 text-[8px] font-black">
                                 黒鍵
                               </span>
                             )}
                           </div>
                           <div className="text-[9.5px] text-slate-300">
-                            全 {s.steps.length}音・ゆっくりスタート → テンポUP
+                            全{s.steps.length}音・×{startTempo.toFixed(2)}開始 → 1周ごと+0.15UP
                           </div>
                         </button>
                         <button
@@ -1122,10 +1244,16 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           )}
         </div>
 
-        {/* Interactive Piano / GM Drum Keyboard */}
+        {/* Interactive Piano / GM Drum Keyboard (auto-switches between 1-octave & 2-octave) */}
         <div className="relative h-28 bg-stone-800 p-1 select-none touch-manipulation">
-          <div className="grid grid-cols-8 gap-[2px] h-full">
-            {WHITE_KEYS.map((k) => {
+          <div
+            className="grid h-full"
+            style={{
+              gridTemplateColumns: `repeat(${activeWhiteKeys.length}, minmax(0, 1fr))`,
+              gap: useTwoOctaves ? '1px' : '2px',
+            }}
+          >
+            {activeWhiteKeys.map((k) => {
               const state = litKeys[k.midi];
               return (
                 <button
@@ -1135,8 +1263,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     e.preventDefault();
                     handleKeyInput(isDrumMode ? k.drumMidi : k.midi, 105, true);
                   }}
-                  className={`h-full rounded-b-xl flex flex-col items-center justify-end pb-1.5 transition-all font-black border-b-4 ${
-                    isDrumMode ? 'text-[9px]' : 'text-xs'
+                  className={`h-full rounded-b-lg flex flex-col items-center justify-end pb-1 transition-all font-black border-b-4 ${
+                    useTwoOctaves ? 'text-[8.5px]' : isDrumMode ? 'text-[9px]' : 'text-xs'
                   } ${
                     state === 'hit'
                       ? 'bg-emerald-300 border-emerald-500 text-emerald-950 scale-[0.97]'
@@ -1148,20 +1276,24 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   }`}
                 >
                   <span
-                    className="w-2.5 h-2.5 rounded-full mb-1"
+                    className={`${useTwoOctaves ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} rounded-full`}
                     style={{ backgroundColor: isDrumMode ? k.drumColor : k.color }}
                   />
-                  <span className="leading-tight text-center">
+                  <span className="leading-none text-center">
                     {isDrumMode ? k.drumLabel : k.solfege}
                   </span>
+                  {useTwoOctaves && k.octTag && (
+                    <span className="text-[6.5px] opacity-60 leading-none mt-0.5">{k.octTag}</span>
+                  )}
                 </button>
               );
             })}
           </div>
 
           {/* Black Keys Overlay */}
-          {BLACK_KEYS.map((bk) => {
+          {activeBlackKeys.map((bk) => {
             const state = litKeys[bk.midi];
+            const widthPct = useTwoOctaves ? 5.2 : 8.8;
             return (
               <button
                 key={bk.midi}
@@ -1171,9 +1303,16 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   e.preventDefault();
                   handleKeyInput(isDrumMode ? bk.drumMidi : bk.midi, 105, true);
                 }}
-                style={{ left: `calc(${bk.xRatio * 100}% - 4.4%)`, width: '8.8%' }}
-                className={`absolute top-1 h-[56%] rounded-b-lg border border-stone-700 z-10 flex items-end justify-center pb-1 font-black transition-all ${
-                  isDrumMode ? 'text-[7.5px]' : 'text-[9px]'
+                style={{
+                  left: `calc(${bk.xRatio * 100}% - ${widthPct / 2}%)`,
+                  width: `${widthPct}%`,
+                }}
+                className={`absolute top-1 h-[56%] rounded-b-md border border-stone-700 z-10 flex items-end justify-center pb-1 font-black transition-all ${
+                  useTwoOctaves
+                    ? 'text-[6.5px]'
+                    : isDrumMode
+                      ? 'text-[7.5px]'
+                      : 'text-[9px]'
                 } ${
                   state === 'hit'
                     ? 'bg-emerald-500 text-white scale-95'

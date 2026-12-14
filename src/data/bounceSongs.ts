@@ -6,6 +6,8 @@ export interface SongStep {
   midi: number | number[]; // Single note or simultaneous chord/two-hand notes!
   rh?: number[]; // Optional Right-Hand staff notes (for Master two-hand scores)
   lh?: number[]; // Optional Left-Hand staff notes (for Master two-hand scores)
+  rhFingers?: number[]; // Optional 1..5 piano fingerings aligned 1:1 with `rh`
+  lhFingers?: number[]; // Optional 1..5 piano fingerings aligned 1:1 with `lh`
   beats: number; // relative beat duration until next note
 }
 
@@ -16,6 +18,7 @@ export interface BounceSong {
   hasBlackKeys: boolean;
   twoOctaves: boolean;
   boardOctaves?: 1 | 2 | 3; // 1 = C4..C5, 2 = C4..B5, 3 = C3..B5 (for two-hand / wide range)
+  customRange?: [number, number]; // Optional exact [minMidi, maxMidi] white-key range (e.g. [40, 77] = E2..F5)
   scoreSource?: string; // Attribution for public-domain score source
   baseBeatMs: number; // 1.0x beat duration in ms
   baseFallSpeed: number; // 1.0x ball fall speed in px/s

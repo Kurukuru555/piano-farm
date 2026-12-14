@@ -171,6 +171,122 @@ const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(
   [...WHITE_KEYS_1OCT, ...BLACK_KEYS_1OCT].map((k) => [k.drumMidi, k])
 );
 
+interface BoardLayout {
+  whiteKeys: KeyDef[];
+  blackKeys: KeyDef[];
+  keyByMidi: Map<number, KeyDef>;
+  blackWidthRatio: number;
+  minMidi: number;
+  maxMidi: number;
+}
+
+const PC_META: Record<number, { isBlack: boolean; solfege: string; color: string }> = {
+  0: { isBlack: false, solfege: 'ド', color: '#ef4444' },
+  1: { isBlack: true, solfege: 'ド#', color: '#fb7185' },
+  2: { isBlack: false, solfege: 'レ', color: '#f97316' },
+  3: { isBlack: true, solfege: 'レ#', color: '#fbbf24' },
+  4: { isBlack: false, solfege: 'ミ', color: '#eab308' },
+  5: { isBlack: false, solfege: 'ファ', color: '#22c55e' },
+  6: { isBlack: true, solfege: 'ファ#', color: '#34d399' },
+  7: { isBlack: false, solfege: 'ソ', color: '#06b6d4' },
+  8: { isBlack: true, solfege: 'ソ#', color: '#38bdf8' },
+  9: { isBlack: false, solfege: 'ラ', color: '#3b82f6' },
+  10: { isBlack: true, solfege: 'シ♭', color: '#a78bfa' },
+  11: { isBlack: false, solfege: 'シ', color: '#8b5cf6' },
+};
+
+function buildCustomBoardLayout(minMidi: number, maxMidi: number): BoardLayout {
+  const whiteMidis: number[] = [];
+  for (let m = minMidi; m <= maxMidi; m++) {
+    if (!PC_META[((m % 12) + 12) % 12].isBlack) whiteMidis.push(m);
+  }
+  const nWhite = Math.max(1, whiteMidis.length);
+  const whiteKeys: KeyDef[] = whiteMidis.map((m, idx) => {
+    const pc = ((m % 12) + 12) % 12;
+    const meta = PC_META[pc];
+    const oct = Math.floor(m / 12) - 1;
+    return {
+      midi: m,
+      drumMidi: 36,
+      solfege: meta.solfege,
+      octTag: pc === 0 ? `C${oct}` : undefined,
+      drumLabel: '',
+      isBlack: false,
+      xRatio: (idx + 0.5) / nWhite,
+      color: meta.color,
+      drumColor: meta.color,
+    };
+  });
+
+  const blackKeys: KeyDef[] = [];
+  for (let m = minMidi; m <= maxMidi; m++) {
+    const pc = ((m % 12) + 12) % 12;
+    const meta = PC_META[pc];
+    if (!meta.isBlack) continue;
+    const leftWhiteIdx = whiteMidis.findIndex((wm) => wm === m - 1);
+    if (leftWhiteIdx < 0) continue;
+    blackKeys.push({
+      midi: m,
+      drumMidi: 37,
+      solfege: meta.solfege,
+      drumLabel: '',
+      isBlack: true,
+      xRatio: (leftWhiteIdx + 1) / nWhite,
+      color: meta.color,
+      drumColor: meta.color,
+    });
+  }
+
+  const keyByMidi = new Map<number, KeyDef>([...whiteKeys, ...blackKeys].map((k) => [k.midi, k]));
+  const blackWidthRatio = Math.max(0.03, Math.min(0.088, 0.72 / nWhite));
+  return { whiteKeys, blackKeys, keyByMidi, blackWidthRatio, minMidi, maxMidi };
+}
+
+function getBoardLayout(song: BounceSong, drumMode: boolean): BoardLayout {
+  if (drumMode) {
+    return {
+      whiteKeys: WHITE_KEYS_1OCT,
+      blackKeys: BLACK_KEYS_1OCT,
+      keyByMidi: KEY_BY_MIDI_1OCT,
+      blackWidthRatio: 0.088,
+      minMidi: 60,
+      maxMidi: 72,
+    };
+  }
+  if (song.customRange) {
+    return buildCustomBoardLayout(song.customRange[0], song.customRange[1]);
+  }
+  const oct = getSongOctaves(song, false);
+  if (oct === 3) {
+    return {
+      whiteKeys: WHITE_KEYS_3OCT,
+      blackKeys: BLACK_KEYS_3OCT,
+      keyByMidi: KEY_BY_MIDI_3OCT,
+      blackWidthRatio: 0.035,
+      minMidi: 48,
+      maxMidi: 83,
+    };
+  }
+  if (oct === 2) {
+    return {
+      whiteKeys: WHITE_KEYS_2OCT,
+      blackKeys: BLACK_KEYS_2OCT,
+      keyByMidi: KEY_BY_MIDI_2OCT,
+      blackWidthRatio: 0.052,
+      minMidi: 60,
+      maxMidi: 83,
+    };
+  }
+  return {
+    whiteKeys: WHITE_KEYS_1OCT,
+    blackKeys: BLACK_KEYS_1OCT,
+    keyByMidi: KEY_BY_MIDI_1OCT,
+    blackWidthRatio: 0.088,
+    minMidi: 60,
+    maxMidi: 72,
+  };
+}
+
 function getSongOctaves(song: BounceSong, drumMode: boolean): 1 | 2 | 3 {
   if (drumMode) return 1;
   if (song.boardOctaves) return song.boardOctaves;
@@ -184,6 +300,32 @@ function getStepNotesForHand(
   if (hand === 'right' && step.rh) return step.rh;
   if (hand === 'left' && step.lh) return step.lh;
   return Array.isArray(step.midi) ? step.midi : [step.midi];
+}
+
+function getStepNotesWithFingers(
+  step: {
+    midi: number | number[];
+    rh?: number[];
+    lh?: number[];
+    rhFingers?: number[];
+    lhFingers?: number[];
+  },
+  hand: HandMode
+): Array<{ midi: number; finger?: number }> {
+  if (hand === 'right' && step.rh) {
+    return step.rh.map((m, i) => ({ midi: m, finger: step.rhFingers?.[i] }));
+  }
+  if (hand === 'left' && step.lh) {
+    return step.lh.map((m, i) => ({ midi: m, finger: step.lhFingers?.[i] }));
+  }
+  if (step.rh || step.lh) {
+    const out: Array<{ midi: number; finger?: number }> = [];
+    (step.lh || []).forEach((m, i) => out.push({ midi: m, finger: step.lhFingers?.[i] }));
+    (step.rh || []).forEach((m, i) => out.push({ midi: m, finger: step.rhFingers?.[i] }));
+    return out;
+  }
+  const list = Array.isArray(step.midi) ? step.midi : [step.midi];
+  return list.map((m) => ({ midi: m }));
 }
 
 const START_TEMPO_OPTIONS: Array<{ value: number; label: string }> = [
@@ -248,6 +390,7 @@ interface Ball {
   midi: number;
   drumMidi: number;
   isBlack: boolean;
+  finger?: number; // 1..5 piano fingering
   label: string;
   color: string;
   x: number;
@@ -298,6 +441,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [countInNum, setCountInNum] = useState<number | null>(null);
   const [playingDemoSongId, setPlayingDemoSongId] = useState<string | null>(null);
   const [nextAssistMidis, setNextAssistMidis] = useState<number[]>([]);
+  const [nextAssistFingers, setNextAssistFingers] = useState<Record<number, number>>({});
 
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
@@ -318,6 +462,10 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
   const isDrumMode = difficulty === 'drum';
   const boardOctaves = getSongOctaves(selectedSong, isDrumMode);
+  const boardLayout = useMemo(
+    () => getBoardLayout(selectedSong, isDrumMode),
+    [selectedSong, isDrumMode]
+  );
   const useTwoOctaves = boardOctaves >= 2;
   const tempoMult = getLapTempoMult(startTempo, lap);
 
@@ -602,7 +750,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   }, [bleConnected, stopDemo]);
 
   const mapIncomingNoteToBoard = useCallback(
-    (rawMidi: number, drumMode: boolean, octaves: 1 | 2 | 3): number => {
+    (rawMidi: number, drumMode: boolean, layout: BoardLayout): number => {
       if (drumMode) {
         if (rawMidi >= 36 && rawMidi <= 48) return rawMidi + 24;
         if (rawMidi === 49) return 72;
@@ -612,23 +760,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         return 60 + pc;
       }
 
-      if (octaves === 3) {
-        let m = rawMidi;
-        while (m < 48) m += 12;
-        while (m > 83) m -= 12;
-        return m;
-      }
-
-      if (octaves === 2) {
-        let m = rawMidi;
-        while (m < 60) m += 12;
-        while (m > 83) m -= 12;
-        return m;
-      }
-
-      if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
-      const pc = ((rawMidi % 12) + 12) % 12;
-      return 60 + pc;
+      if (rawMidi >= layout.minMidi && rawMidi <= layout.maxMidi) return rawMidi;
+      let m = rawMidi;
+      while (m < layout.minMidi) m += 12;
+      while (m > layout.maxMidi) m -= 12;
+      return m;
     },
     []
   );
@@ -636,15 +772,10 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const handleKeyInput = useCallback(
     (rawMidi: number, velocity: number, fromTouch: boolean) => {
       const drumMode = difficultyRef.current === 'drum';
+      const layout = getBoardLayout(songRef.current, drumMode);
       const octaves = getSongOctaves(songRef.current, drumMode);
-      const mapped = mapIncomingNoteToBoard(rawMidi, drumMode, octaves);
-      const keyMap =
-        octaves === 3
-          ? KEY_BY_MIDI_3OCT
-          : octaves === 2
-            ? KEY_BY_MIDI_2OCT
-            : KEY_BY_MIDI_1OCT;
-      const keyDef = keyMap.get(mapped);
+      const mapped = mapIncomingNoteToBoard(rawMidi, drumMode, layout);
+      const keyDef = layout.keyByMidi.get(mapped);
 
       if (drumMode) {
         const gmNote = keyDef ? keyDef.drumMidi : 36;
@@ -817,7 +948,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         const bounceBottomY = ch * 0.97;
 
         const mode = difficultyRef.current;
-        const octaves = getSongOctaves(songRef.current, mode === 'drum');
+        const liveLayout = getBoardLayout(songRef.current, mode === 'drum');
 
         if (phaseRef.current === 'playing') {
           const drumCfg = DRUM_LEVEL_CONFIG[drumLevelRef.current];
@@ -933,23 +1064,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 const stepId = nextStepIdRef.current++;
                 const step = song.steps[melodyStepIdxRef.current];
                 if (step) {
-                  const keyMap =
-                    octaves === 3
-                      ? KEY_BY_MIDI_3OCT
-                      : octaves === 2
-                        ? KEY_BY_MIDI_2OCT
-                        : KEY_BY_MIDI_1OCT;
+                  const keyMap = liveLayout.keyByMidi;
                   const activeHand: HandMode =
                     song.difficulty === 'master' ? handModeRef.current : 'both';
-                  const midiList = getStepNotesForHand(step, activeHand);
-                  for (const m of midiList) {
-                    const chosen = keyMap.get(m) || WHITE_KEYS_1OCT[0];
+                  const entries = getStepNotesWithFingers(step, activeHand);
+                  for (const entry of entries) {
+                    const chosen = keyMap.get(entry.midi) || liveLayout.whiteKeys[0];
                     ballsRef.current.push({
                       id: nextBallIdRef.current++,
                       stepId,
                       midi: chosen.midi,
                       drumMidi: chosen.drumMidi,
                       isBlack: chosen.isBlack,
+                      finger: entry.finger,
                       label: chosen.solfege,
                       color: chosen.color,
                       x: chosen.xRatio,
@@ -1049,16 +1176,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 lowestBall = b;
               }
             }
-            const midis = lowestBall
-              ? nextBalls
-                  .filter((b) => !b.bounced && b.stepId === lowestBall!.stepId)
-                  .map((b) => b.midi)
-                  .sort((a, b) => a - b)
+            const stepBalls = lowestBall
+              ? nextBalls.filter((b) => !b.bounced && b.stepId === lowestBall!.stepId)
               : [];
+            const midis = stepBalls.map((b) => b.midi).sort((a, b) => a - b);
             const keyStr = midis.join(',');
             if (keyStr !== lastAssistKeyRef.current) {
               lastAssistKeyRef.current = keyStr;
               setNextAssistMidis(midis);
+              const fMap: Record<number, number> = {};
+              for (const b of stepBalls) {
+                if (b.finger) fMap[b.midi] = b.finger;
+              }
+              setNextAssistFingers(fMap);
             }
           }
         }
@@ -1097,7 +1227,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.fillRect(0, 0, cw, ch);
 
         // Translucent Piano-Roll Key Lane Extensions (fades smoothly from keyboard up to top)
-        const laneCount = octaves === 3 ? 21 : octaves === 2 ? 14 : 8;
+        const laneCount = liveLayout.whiteKeys.length;
         const laneWForKeys = cw / laneCount;
 
         // 1) White-key translucent vertical bands (brighter near keys, fading at top)
@@ -1127,10 +1257,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         }
 
         // 2) Black-key translucent vertical bands aligned 1:1 with each black key below!
-        const blackList =
-          octaves === 3 ? BLACK_KEYS_3OCT : octaves === 2 ? BLACK_KEYS_2OCT : BLACK_KEYS_1OCT;
-        const blackWidthRatio = octaves === 3 ? 0.035 : octaves === 2 ? 0.052 : 0.088;
-        const blackLaneW = cw * blackWidthRatio;
+        const blackList = liveLayout.blackKeys;
+        const blackLaneW = cw * liveLayout.blackWidthRatio;
         const blackLaneGrad = ctx.createLinearGradient(0, 0, 0, ch);
         blackLaneGrad.addColorStop(0, 'rgba(0, 0, 0, 0.12)');
         blackLaneGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
@@ -1147,24 +1275,18 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.strokeRect(bx, 0, blackLaneW, ch);
         }
 
-        // Subtle gold octave divider lines
-        if (octaves === 2) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(cw / 2, 0);
-          ctx.lineTo(cw / 2, ch);
-          ctx.stroke();
-        } else if (octaves === 3) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)';
-          ctx.lineWidth = 1.5;
-          for (const frac of [1 / 3, 2 / 3]) {
+        // Subtle gold octave divider lines at every C boundary
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.38)';
+        ctx.lineWidth = 1.5;
+        liveLayout.whiteKeys.forEach((wk, idx) => {
+          if (idx > 0 && wk.midi % 12 === 0) {
+            const cx = laneWForKeys * idx;
             ctx.beginPath();
-            ctx.moveTo(cw * frac, 0);
-            ctx.lineTo(cw * frac, ch);
+            ctx.moveTo(cx, 0);
+            ctx.lineTo(cx, ch);
             ctx.stroke();
           }
-        }
+        });
 
         // Bounce zone
         ctx.fillStyle =
@@ -1286,6 +1408,23 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(b.label, px, py + 0.5);
+
+          // Crisp Finger Number Badge (1=Thumb .. 5=Pinky) at top-right of the ball!
+          if (b.finger) {
+            const fx = px + radius * 0.72;
+            const fy = py - radius * 0.72;
+            const fr = Math.max(6.5, radius * 0.44);
+            ctx.beginPath();
+            ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+            ctx.fillStyle = '#fef08a';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = '#18181b';
+            ctx.stroke();
+            ctx.fillStyle = '#18181b';
+            ctx.font = `900 ${Math.max(8, Math.round(fr * 1.35))}px sans-serif`;
+            ctx.fillText(String(b.finger), fx, fy + 0.5);
+          }
           ctx.restore();
         }
 
@@ -1321,18 +1460,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
   const currentTabSongs = !isDrumMode ? BOUNCE_SONGS_BY_DIFFICULTY[difficulty] : [];
   const showBlackLabels = isDrumMode || selectedSong.hasBlackKeys;
-  const activeWhiteKeys =
-    boardOctaves === 3
-      ? WHITE_KEYS_3OCT
-      : boardOctaves === 2
-        ? WHITE_KEYS_2OCT
-        : WHITE_KEYS_1OCT;
-  const activeBlackKeys =
-    boardOctaves === 3
-      ? BLACK_KEYS_3OCT
-      : boardOctaves === 2
-        ? BLACK_KEYS_2OCT
-        : BLACK_KEYS_1OCT;
+  const activeWhiteKeys = boardLayout.whiteKeys;
+  const activeBlackKeys = boardLayout.blackKeys;
 
   return (
     <div
@@ -1610,8 +1739,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     <div className="grid grid-cols-3 gap-1">
                       {(
                         [
-                          { id: 'right', label: '🖐 右手' },
                           { id: 'left', label: '🤚 左手' },
+                          { id: 'right', label: '🖐 右手' },
                           { id: 'both', label: '👐 両手' },
                         ] as { id: HandMode; label: string }[]
                       ).map((h) => (
@@ -1936,7 +2065,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   }`}
                 >
                   {isAssistTarget && (
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping mb-auto mt-1.5" />
+                    nextAssistFingers[k.midi] ? (
+                      <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-black flex items-center justify-center mb-auto mt-1 shadow-xs">
+                        {nextAssistFingers[k.midi]}
+                      </span>
+                    ) : (
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping mb-auto mt-1.5" />
+                    )
                   )}
                   <span
                     className={`${useTwoOctaves ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} rounded-full`}
@@ -1958,7 +2093,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             const state = litKeys[bk.midi];
             const isAssistTarget =
               phase === 'playing' && assistOn && nextAssistMidis.includes(bk.midi);
-            const widthPct = boardOctaves === 3 ? 3.5 : boardOctaves === 2 ? 5.2 : 8.8;
+            const widthPct = boardLayout.blackWidthRatio * 100;
             return (
               <button
                 key={bk.midi}
@@ -1991,7 +2126,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 }`}
               >
                 {isAssistTarget && (
-                  <span className="w-2 h-2 rounded-full bg-white animate-ping mb-auto mt-1" />
+                  nextAssistFingers[bk.midi] ? (
+                    <span className="w-3.5 h-3.5 rounded-full bg-white text-amber-950 text-[8px] font-black flex items-center justify-center mb-auto mt-0.5 shadow-xs">
+                      {nextAssistFingers[bk.midi]}
+                    </span>
+                  ) : (
+                    <span className="w-2 h-2 rounded-full bg-white animate-ping mb-auto mt-1" />
+                  )
                 )}
                 {showBlackLabels && (
                   <>

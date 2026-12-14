@@ -1256,8 +1256,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           </div>
         </div>
 
-        {/* HUD */}
-        <div className="px-3 py-1 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold shrink-0">
+        {/* HUD (hidden on song-select so the song list gets maximum space) */}
+        {phase !== 'ready' && (
+          <div className="px-3 py-1 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold shrink-0">
           <div className="flex items-center gap-2.5">
             {practiceMode ? (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[10px] font-black">
@@ -1305,6 +1306,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             )}
           </div>
         </div>
+        )}
 
         {/* Song Progress & Tempo Bar */}
         {phase === 'playing' && !isDrumMode && (
@@ -1373,51 +1375,107 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             </div>
           )}
 
-          {/* Ready / Stage Select Overlay */}
+          {/* Ready / Landscape-Optimized 2-Column Stage Select Overlay */}
           {phase === 'ready' && (
-            <div className="absolute inset-0 bg-slate-950/92 backdrop-blur-xs flex flex-col p-2.5 text-white overflow-y-auto space-y-2">
-              {/* Mode Toggle */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('tap');
-                    setPracticeMode(false);
-                  }}
-                  className={`rounded-xl py-1.5 px-2 border text-center transition-all ${
-                    !practiceMode
-                      ? 'bg-amber-400 text-amber-950 border-amber-200 font-black'
-                      : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
-                  }`}
-                >
-                  <div className="text-[11px]">🏆 本番モード</div>
-                  <div className="text-[8.5px] opacity-80">ミスNG・スコア記録</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('tap');
-                    setPracticeMode(true);
-                  }}
-                  className={`rounded-xl py-1.5 px-2 border text-center transition-all ${
-                    practiceMode
-                      ? 'bg-emerald-400 text-emerald-950 border-emerald-200 font-black'
-                      : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
-                  }`}
-                >
-                  <div className="text-[11px]">🌱 練習モード</div>
-                  <div className="text-[8.5px] opacity-80">ミスOK・止まらない・点数なし</div>
-                </button>
-              </div>
+            <div className="absolute inset-0 bg-slate-950/94 backdrop-blur-xs flex flex-row gap-2.5 p-2 text-white overflow-hidden">
+              {/* Left Sidebar: Categories + Settings (compact, never stretched) */}
+              <div className="w-[218px] shrink-0 flex flex-col gap-1.5 overflow-y-auto pr-1.5 border-r border-slate-800/90">
+                {/* Category Tabs (2-col compact grid, 5th spans 2) */}
+                <div className="grid grid-cols-2 gap-1">
+                  {(
+                    [
+                      { id: 'easy', label: '★かんたん', count: '5曲' },
+                      { id: 'normal', label: '★★ふつう', count: '6曲' },
+                      { id: 'challenge', label: '★★★むず', count: '5曲' },
+                      { id: 'master', label: '👑最上級', count: '4曲' },
+                      { id: 'drum', label: '🥁 GMドラム', count: '同時押し' },
+                    ] as { id: Difficulty; label: string; count: string }[]
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        playSfx('tap');
+                        stopDemo();
+                        setDifficulty(tab.id);
+                        if (tab.id !== 'drum') {
+                          const list = BOUNCE_SONGS_BY_DIFFICULTY[tab.id];
+                          if (list.length > 0) setSelectedSongId(list[0].id);
+                        }
+                      }}
+                      className={`rounded-lg py-1 px-1.5 border text-left flex items-center justify-between gap-1 transition-all ${
+                        tab.id === 'drum' ? 'col-span-2' : ''
+                      } ${
+                        difficulty === tab.id
+                          ? tab.id === 'drum'
+                            ? 'bg-orange-500 text-white border-orange-300 font-black'
+                            : tab.id === 'master'
+                              ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white border-amber-200 font-black'
+                              : 'bg-indigo-500 text-white border-indigo-300 font-black'
+                          : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold hover:bg-slate-700/80'
+                      }`}
+                    >
+                      <span className="text-[10px] leading-tight truncate">{tab.label}</span>
+                      <span className="text-[8.5px] opacity-80 shrink-0">{tab.count}</span>
+                    </button>
+                  ))}
+                </div>
 
-              {/* Start Tempo Selector + Accompaniment ON/OFF (for Melody songs) */}
-              {!isDrumMode && (
-                <div className="flex items-center gap-1.5">
-                  <div className="flex-1 rounded-xl bg-slate-900/90 border border-slate-700/90 px-2 py-1.5 flex items-center justify-between gap-1.5">
-                    <span className="text-[10px] font-black text-amber-200 shrink-0">
-                      ⏱ テンポ
-                    </span>
-                    <div className="grid grid-cols-5 gap-1 flex-1">
+                {/* Mode Toggle: Scored vs Practice */}
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('tap');
+                      setPracticeMode(false);
+                    }}
+                    className={`rounded-lg py-1 px-1.5 border text-center transition-all ${
+                      !practiceMode
+                        ? 'bg-amber-400 text-amber-950 border-amber-200 font-black'
+                        : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                    }`}
+                  >
+                    <div className="text-[10px] leading-tight">🏆 本番</div>
+                    <div className="text-[7.5px] opacity-80">スコア記録</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('tap');
+                      setPracticeMode(true);
+                    }}
+                    className={`rounded-lg py-1 px-1.5 border text-center transition-all ${
+                      practiceMode
+                        ? 'bg-emerald-400 text-emerald-950 border-emerald-200 font-black'
+                        : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                    }`}
+                  >
+                    <div className="text-[10px] leading-tight">🌱 練習</div>
+                    <div className="text-[7.5px] opacity-80">ミスOK</div>
+                  </button>
+                </div>
+
+                {/* Start Tempo & Accompaniment (Melody only) */}
+                {!isDrumMode && (
+                  <div className="rounded-lg bg-slate-900/95 border border-slate-800 p-1.5 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9.5px] font-black text-amber-200">⏱ 開始テンポ</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playSfx('tap');
+                          setAccompanimentOn((v) => !v);
+                        }}
+                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition-all ${
+                          accompanimentOn
+                            ? 'bg-sky-400 text-sky-950 border-sky-200'
+                            : 'bg-slate-800 text-slate-400 border-slate-700'
+                        }`}
+                      >
+                        {accompanimentOn ? '🎼 伴奏ON' : '🔇 伴奏OFF'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-5 gap-0.5">
                       {START_TEMPO_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
@@ -1426,184 +1484,158 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                             playSfx('tap');
                             setStartTempo(opt.value);
                           }}
-                          className={`py-1 rounded-lg text-[9.5px] font-black tabular-nums transition-all ${
+                          className={`py-1 rounded text-[9px] font-black tabular-nums transition-all ${
                             startTempo === opt.value
-                              ? 'bg-amber-400 text-amber-950 shadow-xs'
+                              ? 'bg-amber-400 text-amber-950'
                               : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                           }`}
                         >
-                          {opt.label}
+                          {opt.label.replace('×', '')}
                         </button>
                       ))}
                     </div>
                   </div>
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSfx('tap');
-                      setAccompanimentOn((v) => !v);
-                    }}
-                    className={`shrink-0 rounded-xl px-2.5 py-2 border text-[10px] font-black transition-all active:scale-95 ${
-                      accompanimentOn
-                        ? 'bg-sky-400 text-sky-950 border-sky-200 shadow-xs'
-                        : 'bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    {accompanimentOn ? '🎼 伴奏 ON' : '🔇 伴奏 OFF'}
-                  </button>
+                {/* High Score Mini Badge */}
+                <div className="mt-auto flex items-center justify-between px-1.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[9.5px] text-slate-300">
+                  <span className="flex items-center gap-1 font-bold">
+                    <Trophy className="w-3 h-3 text-amber-400" />
+                    ハイスコア
+                  </span>
+                  <span className="font-black text-amber-300 tabular-nums">
+                    {highScore.toLocaleString()}
+                  </span>
                 </div>
-              )}
-
-              {/* Category Tabs */}
-              <div className="grid grid-cols-5 gap-1">
-                {(
-                  [
-                    { id: 'easy', label: '★かんたん', count: '5曲' },
-                    { id: 'normal', label: '★★ふつう', count: '6曲' },
-                    { id: 'challenge', label: '★★★むず', count: '5曲' },
-                    { id: 'master', label: '👑最上級', count: '4曲' },
-                    { id: 'drum', label: '🥁ドラム', count: 'GM' },
-                  ] as { id: Difficulty; label: string; count: string }[]
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playSfx('tap');
-                      stopDemo();
-                      setDifficulty(tab.id);
-                      if (tab.id !== 'drum') {
-                        const list = BOUNCE_SONGS_BY_DIFFICULTY[tab.id];
-                        if (list.length > 0) setSelectedSongId(list[0].id);
-                      }
-                    }}
-                    className={`rounded-xl py-1.5 px-1 border text-center transition-all ${
-                      difficulty === tab.id
-                        ? tab.id === 'drum'
-                          ? 'bg-orange-500 text-white border-orange-300 font-black'
-                          : tab.id === 'master'
-                            ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white border-amber-200 font-black'
-                            : 'bg-indigo-500 text-white border-indigo-300 font-black'
-                        : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
-                    }`}
-                  >
-                    <div className="text-[10px] leading-tight">{tab.label}</div>
-                    <div className="text-[8.5px] opacity-80">{tab.count}</div>
-                  </button>
-                ))}
               </div>
 
-              {/* Song List OR Drum Difficulty */}
-              {!isDrumMode ? (
-                <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 gap-1.5 pr-0.5 content-start">
-                  {currentTabSongs.map((s) => {
-                    const active = s.id === selectedSong.id;
-                    return (
-                      <div
-                        key={s.id}
-                        className={`rounded-xl px-2.5 py-1.5 border flex items-center justify-between gap-2 transition-all ${
-                          active
-                            ? 'bg-indigo-600/40 border-amber-300'
-                            : 'bg-slate-800/80 border-slate-700/80'
-                        }`}
-                      >
+              {/* Right Main Area: Spacious Song Grid OR Drum Difficulty */}
+              <div className="flex-1 min-w-0 flex flex-col min-h-0">
+                {!isDrumMode ? (
+                  <>
+                    <div className="flex items-center justify-between text-[10px] text-slate-300 pb-1 px-0.5 shrink-0">
+                      <span className="font-black text-amber-200">
+                        🎵 曲を選んで「弾く」または「お手本」をタップ
+                      </span>
+                      <span className="text-[9px] opacity-80">
+                        ×{startTempo.toFixed(2)}開始 → 1周ごと+0.15UP
+                      </span>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 gap-1.5 pr-0.5 content-start">
+                      {currentTabSongs.map((s) => {
+                        const active = s.id === selectedSong.id;
+                        return (
+                          <div
+                            key={s.id}
+                            className={`rounded-xl px-2.5 py-2 border flex flex-col justify-between gap-1.5 transition-all ${
+                              active
+                                ? 'bg-indigo-600/35 border-amber-300 shadow-xs'
+                                : 'bg-slate-800/85 border-slate-700/80 hover:border-slate-500'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playSfx('tap');
+                                setSelectedSongId(s.id);
+                              }}
+                              className="text-left w-full min-w-0"
+                            >
+                              <div className="text-xs font-black leading-snug truncate">
+                                {s.title}
+                              </div>
+                              <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                                <span className="text-[9px] text-slate-300 font-bold">
+                                  全{s.steps.length}音
+                                </span>
+                                {(s.boardOctaves === 3 || s.twoOctaves) && (
+                                  <span className="px-1 py-0.2 rounded bg-sky-500/30 text-sky-200 text-[8px] font-black">
+                                    {s.boardOctaves === 3 ? '3オクターブ' : '2オクターブ'}
+                                  </span>
+                                )}
+                                {s.hasBlackKeys && (
+                                  <span className="px-1 py-0.2 rounded bg-purple-500/35 text-purple-200 text-[8px] font-black">
+                                    黒鍵
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void toggleDemo(s)}
+                                className={`flex-1 py-1.5 rounded-lg text-[10px] font-black flex items-center justify-center gap-1 active:scale-95 transition-all ${
+                                  playingDemoSongId === s.id
+                                    ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                                    : 'bg-sky-500/85 hover:bg-sky-400 text-white'
+                                }`}
+                                title="お手本演奏を聴く"
+                              >
+                                {playingDemoSongId === s.id ? (
+                                  <>
+                                    <Square className="w-2.5 h-2.5 fill-current" />
+                                    停止
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="w-3 h-3" />
+                                    お手本
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void startGame(s)}
+                                className="flex-1 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-white text-[10.5px] font-black flex items-center justify-center gap-1 active:scale-95"
+                              >
+                                <Play className="w-3 h-3 fill-current" />
+                                弾く
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center space-y-3 text-center px-3">
+                    <p className="text-xs text-slate-200 max-w-sm leading-relaxed">
+                      黄色い線でつながった玉は同時押し！スマホから本物のドラム音が鳴るよ（PX-S1100はC2〜C3またはC4〜C5で反応）
+                    </p>
+                    <div className="grid grid-cols-3 gap-2 w-full max-w-sm">
+                      {(['easy', 'normal', 'hard'] as DrumLevel[]).map((lv) => (
                         <button
+                          key={lv}
                           type="button"
                           onClick={() => {
                             playSfx('tap');
-                            setSelectedSongId(s.id);
+                            setDrumLevel(lv);
                           }}
-                          className="text-left flex-1 min-w-0"
+                          className={`rounded-xl py-2 px-1.5 border text-center transition-all ${
+                            drumLevel === lv
+                              ? 'bg-rose-500 text-white border-rose-300 font-black shadow-xs'
+                              : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                          }`}
                         >
-                          <div className="flex items-center gap-1 flex-wrap">
-                            <span className="text-xs font-black truncate">{s.title}</span>
-                            {(s.boardOctaves === 3 || s.twoOctaves) && (
-                              <span className="px-1 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[8px] font-black">
-                                {s.boardOctaves === 3 ? '3オクターブ' : '2オクターブ'}
-                              </span>
-                            )}
-                            {s.hasBlackKeys && (
-                              <span className="px-1 py-0.5 rounded bg-purple-500/35 text-purple-200 text-[8px] font-black">
-                                黒鍵
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[9.5px] text-slate-300">
-                            全{s.steps.length}音・×{startTempo.toFixed(2)}開始 → 1周ごと+0.15UP
+                          <div className="text-xs">{DRUM_LEVEL_CONFIG[lv].label}</div>
+                          <div className="text-[9px] opacity-85 mt-0.5">
+                            {DRUM_LEVEL_CONFIG[lv].desc}
                           </div>
                         </button>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void toggleDemo(s)}
-                            className={`px-2 py-1.5 rounded-xl text-[10px] font-black flex items-center gap-1 active:scale-95 transition-all ${
-                              playingDemoSongId === s.id
-                                ? 'bg-rose-500 hover:bg-rose-400 text-white'
-                                : 'bg-sky-500/85 hover:bg-sky-400 text-white'
-                            }`}
-                            title="お手本演奏を聴く"
-                          >
-                            {playingDemoSongId === s.id ? (
-                              <>
-                                <Square className="w-2.5 h-2.5 fill-current" />
-                                停止
-                              </>
-                            ) : (
-                              <>
-                                <Volume2 className="w-3 h-3" />
-                                お手本
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void startGame(s)}
-                            className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-black flex items-center gap-1 active:scale-95"
-                          >
-                            <Play className="w-3 h-3 fill-current" />
-                            弾く
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center space-y-3 text-center">
-                  <p className="text-xs text-slate-200 max-w-xs leading-relaxed">
-                    黄色い線でつながった玉は同時押し！スマホから本物のドラム音が鳴るよ（PX-S1100はC2〜C3またはC4〜C5で反応）
-                  </p>
-                  <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
-                    {(['easy', 'normal', 'hard'] as DrumLevel[]).map((lv) => (
-                      <button
-                        key={lv}
-                        type="button"
-                        onClick={() => {
-                          playSfx('tap');
-                          setDrumLevel(lv);
-                        }}
-                        className={`rounded-xl py-2 px-1 border text-center transition-all ${
-                          drumLevel === lv
-                            ? 'bg-rose-500 text-white border-rose-300 font-black shadow-xs'
-                            : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
-                        }`}
-                      >
-                        <div className="text-[11px]">{DRUM_LEVEL_CONFIG[lv].label}</div>
-                        <div className="text-[8.5px] opacity-85">{DRUM_LEVEL_CONFIG[lv].desc}</div>
-                      </button>
-                    ))}
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void startGame()}
+                      className="px-8 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-black shadow-lg flex items-center gap-2 active:scale-95"
+                    >
+                      <Play className="w-4 h-4 fill-current" />
+                      ドラムスタート！
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => startGame()}
-                    className="px-8 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-black shadow-lg flex items-center gap-2 active:scale-95"
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    ドラムスタート！
-                  </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
 

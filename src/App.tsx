@@ -14,7 +14,12 @@ import { PianoBounceGame } from './components/PianoBounceGame';
 import { SeedModal } from './components/SeedModal';
 import { ShopTab } from './components/ShopTab';
 import { SkyBackdrop } from './components/SkyBackdrop';
+import { UpdateNoticeModal } from './components/UpdateNoticeModal';
 import { WorldTab } from './components/WorldTab';
+import {
+  dismissUpdateNoticeForeverForCurrentVersion,
+  shouldShowUpdateNotice,
+} from './data/releaseNotes';
 import { usePianoFarm } from './hooks/usePianoFarm';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isSfxEnabled, playSfx, setSfxEnabled } from './lib/sfx';
@@ -34,7 +39,17 @@ export default function App() {
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
+  const [updateNoticeOpen, setUpdateNoticeOpen] = useState<boolean>(() =>
+    shouldShowUpdateNotice()
+  );
   const [sfxOn, setSfxOn] = useState<boolean>(() => isSfxEnabled());
+
+  const handleCloseUpdateNotice = (dontShowAgain: boolean) => {
+    if (dontShowAgain) {
+      dismissUpdateNoticeForeverForCurrentVersion();
+    }
+    setUpdateNoticeOpen(false);
+  };
 
   const handleToggleSfx = () => {
     const next = !sfxOn;
@@ -385,6 +400,9 @@ export default function App() {
           onClose={() => setSeedModalPlot(null)}
         />
       )}
+
+      {/* Update Notice Modal */}
+      {updateNoticeOpen && <UpdateNoticeModal onClose={handleCloseUpdateNotice} />}
     </div>
   );
 }

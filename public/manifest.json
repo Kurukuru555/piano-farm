@@ -4,7 +4,7 @@
   "description": "CASIO PX-S1100 (WU-BT10) Bluetooth MIDI連携のピアノ練習×野菜育成ゲーム",
   "start_url": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#fffbeb",
   "theme_color": "#10b981",
   "icons": [

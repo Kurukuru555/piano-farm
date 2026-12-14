@@ -9,7 +9,7 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.14.2';
+export const APP_VERSION = '2026.12.14.3';
 export const RELEASE_DATE = '2026年12月14日';
 export const RELEASE_TITLE = 'コード学習マリオ＆ぴあのポン全16曲！';
 
@@ -31,6 +31,12 @@ export const RELEASE_ITEMS: ReleaseNoteItem[] = [
     title: 'ぴあのポンに「練習モード」を追加',
     detail:
       '間違えても止まらない＆ライフが減らない練習モードを搭載！（点数・ハイスコアには記録されません）',
+  },
+  {
+    emoji: '📱',
+    title: '横画面（ランドスケープ）対応！',
+    detail:
+      'スマホを横向きにすると2オクターブ鍵盤が画面いっぱいにワイド表示され、マリオ・ぴあのポンどちらも見やすく弾きやすくなります！',
   },
 ];
 

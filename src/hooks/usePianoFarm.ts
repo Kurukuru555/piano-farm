@@ -42,6 +42,8 @@ import {
 } from '../lib/mascot';
 import { playSfx } from '../lib/sfx';
 import { MidiPlaybackEngine, PlaybackToneId } from '../lib/midiRecorder';
+import { PINOMARU_SONGS } from '../data/pinomaruSongs';
+import { PinomaruSongPlayer } from '../lib/pinomaruPlayer';
 import {
   buildMetronomeSessionResult,
   evaluateRhythmHit,
@@ -139,6 +141,15 @@ export function usePianoFarm() {
   if (!playbackEngineRef.current) {
     playbackEngineRef.current = new MidiPlaybackEngine();
   }
+
+  // Pinomaru Original Piano Recital Player
+  const pinomaruPlayerRef = useRef<PinomaruSongPlayer | null>(null);
+  if (!pinomaruPlayerRef.current) {
+    pinomaruPlayerRef.current = new PinomaruSongPlayer();
+  }
+  const [playingPinomaruStage, setPlayingPinomaruStage] = useState<number | null>(null);
+  const [pinomaruSongLoading, setPinomaruSongLoading] = useState(false);
+  const [pinomaruSongProgress, setPinomaruSongProgress] = useState(0);
 
   // Metronome & Rhythm Evaluation state
   const metronomeEngineRef = useRef<MetronomeEngine | null>(null);
@@ -746,6 +757,7 @@ export function usePianoFarm() {
     return () => {
       bleConnectionRef.current?.disconnect();
       playbackEngineRef.current?.stop();
+      pinomaruPlayerRef.current?.stop();
       metronomeEngineRef.current?.stop();
     };
   }, []);
@@ -912,6 +924,48 @@ export function usePianoFarm() {
       );
     },
     [bleConnected, playbackTone, playingRecordingId, recordingOutputTarget, state.recordings, stopPlayback]
+  );
+
+  const stopPinomaruSong = useCallback(() => {
+    pinomaruPlayerRef.current?.stop();
+    setPlayingPinomaruStage(null);
+    setPinomaruSongLoading(false);
+    setPinomaruSongProgress(0);
+  }, []);
+
+  const playPinomaruSong = useCallback(
+    (stage: number) => {
+      if (playingPinomaruStage === stage) {
+        stopPinomaruSong();
+        return;
+      }
+      const song = PINOMARU_SONGS.find((s) => s.stage === stage);
+      if (!song) return;
+
+      stopPlayback();
+      stopPinomaruSong();
+      setPlayingPinomaruStage(stage);
+      setPinomaruSongProgress(0);
+
+      const sendMidiFn =
+        bleConnected && bleConnectionRef.current
+          ? (status: number, data1: number, data2: number) => {
+              bleConnectionRef.current?.sendMidi([status, data1, data2]);
+            }
+          : undefined;
+
+      void pinomaruPlayerRef.current?.play(song, {
+        sendMidi: sendMidiFn,
+        onLoadingChange: (loading) => setPinomaruSongLoading(loading),
+        onProgress: (ratio) => setPinomaruSongProgress(ratio),
+        onEnded: () => {
+          setPlayingPinomaruStage(null);
+          setPinomaruSongLoading(false);
+          setPinomaruSongProgress(0);
+        },
+      });
+    },
+    [bleConnected, playingPinomaruStage, stopPinomaruSong, stopPlayback]
   );
 
   const deleteRecording = useCallback(
@@ -1621,5 +1675,10 @@ export function usePianoFarm() {
     recordBounceHighScore,
     recordCoinJumpHighScore,
     recordMarioStageClear,
+    playingPinomaruStage,
+    pinomaruSongLoading,
+    pinomaruSongProgress,
+    playPinomaruSong,
+    stopPinomaruSong,
   };
 }

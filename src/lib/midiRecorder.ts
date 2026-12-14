@@ -353,7 +353,9 @@ export class MidiPlaybackEngine {
 
     this.isPlaying = true;
     if (tone === 'piano' && !getReadyGrandPiano()) {
-      void ensureGrandPianoLoaded(3500).then(() => startPlayback());
+      void ensureGrandPianoLoaded(8000).then(() => {
+        if (this.isPlaying) startPlayback();
+      });
     } else {
       startPlayback();
     }

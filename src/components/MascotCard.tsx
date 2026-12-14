@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Lock, Music, Play, Sparkles, Square } from 'lucide-react';
+import { PINOMARU_SONGS } from '../data/pinomaruSongs';
 import { DESTINATION_MAP } from '../data/worldMap';
 import { getMascotSpeech, MascotProgressInfo } from '../lib/mascot';
 import { playSfx } from '../lib/sfx';
@@ -13,6 +14,12 @@ interface MascotCardProps {
   qualityRank: QualityRank;
   isReacting: boolean;
   currentDestination: DestinationId;
+  bleConnected: boolean;
+  playingSongStage: number | null;
+  songLoading: boolean;
+  songProgress: number;
+  onPlaySong: (stage: number) => void;
+  onStopSong: () => void;
 }
 
 export const MascotCard: React.FC<MascotCardProps> = ({
@@ -22,12 +29,26 @@ export const MascotCard: React.FC<MascotCardProps> = ({
   qualityRank,
   isReacting,
   currentDestination,
+  bleConnected,
+  playingSongStage,
+  songLoading,
+  songProgress,
+  onPlaySong,
+  onStopSong,
 }) => {
   const [tapCount, setTapCount] = useState(0);
   const [justTapped, setJustTapped] = useState(false);
+  const [recitalOpen, setRecitalOpen] = useState(false);
 
   const isNight = skyPhase === 'night';
   const dest = DESTINATION_MAP[currentDestination];
+  const isPlayingAny = playingSongStage !== null;
+  const currentStageSong =
+    PINOMARU_SONGS.find((s) => s.stage === progress.stage.stage) || PINOMARU_SONGS[0];
+  const playingSong =
+    playingSongStage !== null
+      ? PINOMARU_SONGS.find((s) => s.stage === playingSongStage) || null
+      : null;
 
   const handleTapMascot = () => {
     playSfx('pet');
@@ -71,9 +92,9 @@ export const MascotCard: React.FC<MascotCardProps> = ({
         >
           <MascotArt
             stage={progress.stage.stage}
-            mood={mood}
+            mood={isPlayingAny ? 'happy' : mood}
             size={84}
-            bouncing={isReacting || justTapped}
+            bouncing={isReacting || justTapped || isPlayingAny}
           />
           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black shadow-2xs border border-amber-500">
             Lv.{progress.level}
@@ -135,6 +156,148 @@ export const MascotCard: React.FC<MascotCardProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Pinomaru Original Piano Recital Bar */}
+      <div
+        className={`mt-2.5 pt-2 border-t ${
+          isNight ? 'border-indigo-800/80' : 'border-amber-200/90'
+        }`}
+      >
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={songLoading}
+            onClick={() => {
+              if (isPlayingAny) {
+                onStopSong();
+              } else {
+                onPlaySong(currentStageSong.stage);
+              }
+            }}
+            className={`flex-1 min-w-0 rounded-xl px-2.5 py-1.5 text-[11px] font-black flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
+              isPlayingAny
+                ? 'bg-rose-500 hover:bg-rose-600 text-white shadow-xs'
+                : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-xs'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              {songLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              ) : isPlayingAny ? (
+                <Square className="w-3 h-3 fill-current shrink-0" />
+              ) : (
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              )}
+              <span className="truncate">
+                {songLoading
+                  ? 'ピアノ音源を読み込み中...'
+                  : isPlayingAny && playingSong
+                    ? `演奏中: ${playingSong.title}`
+                    : `🎹 ピノまるの曲: ${currentStageSong.title}`}
+              </span>
+            </span>
+            <span className="text-[9.5px] opacity-90 shrink-0 font-bold">
+              {bleConnected ? 'CASIO出力' : 'スマホ音源'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playSfx('tap');
+              setRecitalOpen((o) => !o);
+            }}
+            className={`px-2 py-1.5 rounded-xl text-[10px] font-black flex items-center gap-0.5 shrink-0 border transition-colors ${
+              isNight
+                ? 'bg-slate-800 border-indigo-700 text-indigo-100'
+                : 'bg-white/90 border-amber-300 text-stone-700 hover:bg-amber-100'
+            }`}
+          >
+            <Music className="w-3 h-3 text-emerald-600" />
+            <span>
+              {progress.stage.stage}/8曲
+            </span>
+            {recitalOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+
+        {/* Live Progress Bar while playing */}
+        {isPlayingAny && !songLoading && (
+          <div className="mt-1.5 h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 transition-all duration-100"
+              style={{ width: `${Math.round(songProgress * 100)}%` }}
+            />
+          </div>
+        )}
+
+        {/* Expandable 8-Song Recital List */}
+        {recitalOpen && (
+          <div className="mt-2 space-y-1 max-h-52 overflow-y-auto pr-0.5">
+            <div className="text-[10px] font-bold opacity-75 px-1">
+              レベルが上がるとピノまるの腕前がどんどん超技巧に！（
+              {bleConnected ? '🎹 CASIO PX-S1100 から自動演奏' : '📱 グランドピアノ音源で再生'}）
+            </div>
+            {PINOMARU_SONGS.map((s) => {
+              const unlocked = progress.level >= s.minLevel;
+              const isThisPlaying = playingSongStage === s.stage;
+              return (
+                <div
+                  key={s.stage}
+                  className={`rounded-xl px-2.5 py-1.5 border flex items-center justify-between gap-2 ${
+                    isThisPlaying
+                      ? 'bg-emerald-50 border-emerald-400 text-stone-900'
+                      : unlocked
+                        ? isNight
+                          ? 'bg-slate-800/90 border-indigo-800 text-indigo-50'
+                          : 'bg-white/90 border-amber-200 text-stone-800'
+                        : isNight
+                          ? 'bg-slate-900/60 border-slate-800 text-slate-500'
+                          : 'bg-stone-100/80 border-stone-200 text-stone-400'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-black truncate">{s.title}</span>
+                      <span className="text-[9px] font-bold opacity-75">
+                        Lv.{s.minLevel}〜・約{Math.round(s.durationSec)}秒
+                      </span>
+                    </div>
+                    <div className="text-[9.5px] opacity-80 truncate">{s.subtitle}</div>
+                  </div>
+                  {unlocked ? (
+                    <button
+                      type="button"
+                      disabled={songLoading}
+                      onClick={() => onPlaySong(s.stage)}
+                      className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 ${
+                        isThisPlaying
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-emerald-500 hover:bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {isThisPlaying ? (
+                        <>
+                          <Square className="w-2.5 h-2.5 fill-current" /> 停止
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-2.5 h-2.5 fill-current" /> 聴く
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="shrink-0 px-2 py-1 rounded-lg bg-stone-200/70 text-stone-500 text-[9.5px] font-bold flex items-center gap-0.5">
+                      <Lock className="w-2.5 h-2.5" />
+                      Lv.{s.minLevel}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

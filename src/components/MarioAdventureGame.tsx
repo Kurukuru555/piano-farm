@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Flame, Heart, Lightbulb, Play, RotateCcw, Trophy, X } from 'lucide-react';
 import { ChordDef, MARIO_STAGES, StageConfig } from '../data/marioStages';
 import { useForcedLandscape } from '../hooks/useForcedLandscape';
-import { getSharedAudioContext } from '../lib/grandPiano';
+import {
+  ensureGrandPianoLoaded,
+  getSharedAudioContext,
+  isGrandPianoReady,
+} from '../lib/grandPiano';
 import { playPreviewTone } from '../lib/soundSynth';
 
 interface MarioAdventureGameProps {
@@ -264,6 +268,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   const [defeatedCount, setDefeatedCount] = useState(0);
   const [combo, setCombo] = useState(0);
   const [litNotes, setLitNotes] = useState<Record<number, 'hit' | 'wrong' | 'press'>>({});
+  const [audioLoading, setAudioLoading] = useState(false);
   const [activeChord, setActiveChord] = useState<ChordDef | null>(null);
   const [activeHitPcs, setActiveHitPcs] = useState<number[]>([]);
 
@@ -320,8 +325,15 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
     }
   }, []);
 
-  const startStage = useCallback((idx: number) => {
-    const st = MARIO_STAGES[idx];
+  const startStage = useCallback(
+    async (idx: number) => {
+      if (!bleConnected && !isGrandPianoReady()) {
+        setAudioLoading(true);
+        await ensureGrandPianoLoaded(8000);
+        setAudioLoading(false);
+      }
+
+      const st = MARIO_STAGES[idx];
     setStageIdx(idx);
     setSelectedWorld(st.world);
     setShowGuide(st.defaultGuide);
@@ -348,7 +360,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
     phaseRef.current = 'playing';
     setPhase('playing');
     play8BitEvent('stomp');
-  }, []);
+  }, [bleConnected]);
 
   const handleNoteInput = useCallback(
     (rawMidi: number, fromTouch: boolean) => {
@@ -741,7 +753,18 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
       style={shellStyle}
       className="z-50 flex items-center justify-center bg-slate-950/92 backdrop-blur-xs p-1.5"
     >
-      <div className="w-full h-full max-w-4xl max-h-[620px] rounded-2xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl overflow-hidden flex flex-col">
+      <div className="relative w-full h-full max-w-4xl max-h-[620px] rounded-2xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl overflow-hidden flex flex-col">
+        {audioLoading && (
+          <div className="absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-2">
+            <div className="w-8 h-8 rounded-full border-4 border-amber-300 border-t-transparent animate-spin" />
+            <div className="text-sm font-black text-amber-200">
+              🎹 グランドピアノ音源を読み込み中...
+            </div>
+            <div className="text-[11px] text-slate-300">
+              読み込みが完了するとステージが始まります
+            </div>
+          </div>
+        )}
         {/* Header */}
         <div className="flex items-center justify-between px-3 py-1.5 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white shrink-0">
           <div className="flex items-center gap-2 min-w-0">

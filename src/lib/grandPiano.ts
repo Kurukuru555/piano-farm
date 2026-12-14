@@ -57,6 +57,10 @@ export function ensureGrandPianoLoaded(timeoutMs = 5000): Promise<SplendidGrandP
   ]);
 }
 
+export function isGrandPianoReady(): boolean {
+  return pianoReady && pianoInstance !== null;
+}
+
 /**
  * Returns the loaded SplendidGrandPiano synchronously if already ready,
  * otherwise starts loading it in the background and returns null.

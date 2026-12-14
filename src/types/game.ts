@@ -23,7 +23,7 @@ export type HealthStatus = 'healthy' | 'dry' | 'wilted' | 'withered';
 
 export type SkyPhase = 'morning' | 'day' | 'sunset' | 'dusk' | 'night';
 
-export type TabId = 'farm' | 'market' | 'shop' | 'world' | 'log';
+export type TabId = 'farm' | 'game' | 'market' | 'shop' | 'world' | 'log';
 
 export type DestinationId =
   | 'japan'

@@ -9,34 +9,28 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.14.4';
+export const APP_VERSION = '2026.12.14.5';
 export const RELEASE_DATE = '2026年12月14日';
-export const RELEASE_TITLE = 'コード学習マリオ＆ぴあのポン全16曲！';
+export const RELEASE_TITLE = 'ゲームタブ新設＆ピノまるオリジナルピアノ曲8曲！';
 
 export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   {
+    emoji: '🎼',
+    title: 'ピノまるのオリジナルピアノ曲（全8曲）',
+    detail:
+      'レベルが上がるとピノまるの演奏が超技巧に進化！Lv.1「ふたばのワルツ」からLv.100「超絶技巧ラプソディ」まで、CASIO接続時はピアノ本体から、非接続時はグランドピアノ音源で聴けます。',
+  },
+  {
+    emoji: '🎮',
+    title: '「ゲーム」専用タブを新設！',
+    detail:
+      'ぴあのポン！（全16曲・練習・ドラム）、マリオ・コード冒険（全15面）、コインコンボを下の「ゲーム」タブにまとめました。',
+  },
+  {
     emoji: '🎹',
-    title: 'マリオが「コード学習」ゲームに進化！',
+    title: '音源の読み込み完了待ち＆高解像度横画面',
     detail:
-      'メジャー・マイナー・7thなどのコード名に合わせて弾く全15ステージ！2オクターブ鍵盤に押さえる位置が光るガイド付き（ON/OFF切替OK）。',
-  },
-  {
-    emoji: '🎵',
-    title: 'ぴあのポン！全16曲・2オクターブ＆テンポ選択',
-    detail:
-      '1ステージ1曲弾き切りに対応！開始テンポ（×0.60〜×1.20）を選べて1周ごとにテンポUP。エリーゼやカノンなど音域の広い曲は自動で2オクターブ鍵盤になります。',
-  },
-  {
-    emoji: '🌱',
-    title: 'ぴあのポンに「練習モード」を追加',
-    detail:
-      '間違えても止まらない＆ライフが減らない練習モードを搭載！（点数・ハイスコアには記録されません）',
-  },
-  {
-    emoji: '📱',
-    title: 'ぴあのポン＆マリオは強制横画面！',
-    detail:
-      '曲・ステージ選択の段階から自動でワイド横画面に切り替わり、2オクターブ鍵盤が画面いっぱいに見やすく表示されます！',
+      'スマホ音源を使うときはグランドピアノ音源の読み込み完了を待ってから再生・ゲーム開始するように改善しました。',
   },
 ];
 

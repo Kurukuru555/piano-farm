@@ -18,6 +18,7 @@ import {
 } from '../data/bounceSongs';
 import { useForcedLandscape } from '../hooks/useForcedLandscape';
 import { playGmDrum } from '../lib/drumSynth';
+import { ensureGrandPianoLoaded, isGrandPianoReady } from '../lib/grandPiano';
 import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
 
@@ -219,6 +220,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [lap, setLap] = useState(1);
   const [songStepProgress, setSongStepProgress] = useState(0);
   const [lapBanner, setLapBanner] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
   const [litKeys, setLitKeys] = useState<Record<number, 'hit' | 'miss' | 'press'>>({});
 
   const selectedSong = useMemo<BounceSong>(
@@ -305,12 +307,22 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     }
   }, [onFinishScore]);
 
-  const startGame = useCallback((overrideSong?: BounceSong) => {
-    if (overrideSong) {
-      setSelectedSongId(overrideSong.id);
-      songRef.current = overrideSong;
-    }
-    ballsRef.current = [];
+  const startGame = useCallback(
+    async (overrideSong?: BounceSong) => {
+      if (overrideSong) {
+        setSelectedSongId(overrideSong.id);
+        songRef.current = overrideSong;
+      }
+
+      // Wait for Grand Piano samples to finish loading before starting when using smartphone audio
+      const isDrum = difficultyRef.current === 'drum';
+      if (!isDrum && !bleConnected && !isGrandPianoReady()) {
+        setAudioLoading(true);
+        await ensureGrandPianoLoaded(8000);
+        setAudioLoading(false);
+      }
+
+      ballsRef.current = [];
     sparksRef.current = [];
     textsRef.current = [];
     scoreRef.current = 0;
@@ -339,7 +351,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     phaseRef.current = 'playing';
     setPhase('playing');
     playSfx('tap');
-  }, []);
+  }, [bleConnected]);
 
   const mapIncomingNoteToBoard = useCallback(
     (rawMidi: number, drumMode: boolean, twoOct: boolean): number => {
@@ -1015,6 +1027,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             ref={canvasRef}
             className="w-full h-full block"
           />
+
+          {/* Audio Loading Overlay */}
+          {audioLoading && (
+            <div className="absolute inset-0 z-30 bg-slate-950/88 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-2">
+              <div className="w-8 h-8 rounded-full border-4 border-amber-300 border-t-transparent animate-spin" />
+              <div className="text-sm font-black text-amber-200">
+                🎹 グランドピアノ音源を読み込み中...
+              </div>
+              <div className="text-[11px] text-slate-300">
+                読み込みが完了すると自動でスタートします
+              </div>
+            </div>
+          )}
 
           {/* Lap Clear Celebration Banner */}
           {phase === 'playing' && lapBanner && (

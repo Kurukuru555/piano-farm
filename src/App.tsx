@@ -4,6 +4,7 @@ import { BleConnectModal } from './components/BleConnectModal';
 import { CoinJumpGame } from './components/CoinJumpGame';
 import { DebugPanel } from './components/DebugPanel';
 import { FarmTab } from './components/FarmTab';
+import { GameTab } from './components/GameTab';
 import { Header } from './components/Header';
 import { LogTab } from './components/LogTab';
 import { MarioAdventureGame } from './components/MarioAdventureGame';
@@ -27,6 +28,7 @@ import { CropId, TabId } from './types/game';
 
 const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'farm', label: '畑', icon: Sprout },
+  { id: 'game', label: 'ゲーム', icon: Gamepad2 },
   { id: 'market', label: 'マルシェ', icon: ShoppingBag },
   { id: 'shop', label: 'ショップ', icon: Store },
   { id: 'world', label: '世界旅', icon: Globe },
@@ -121,52 +123,13 @@ export default function App() {
                 qualityRank={farm.expressiveness.rank}
                 isReacting={farm.mascotReacting}
                 currentDestination={farm.state.currentDestination}
+                bleConnected={farm.bleConnected}
+                playingSongStage={farm.playingPinomaruStage}
+                songLoading={farm.pinomaruSongLoading}
+                songProgress={farm.pinomaruSongProgress}
+                onPlaySong={farm.playPinomaruSong}
+                onStopSong={farm.stopPinomaruSong}
               />
-
-              {/* Mini-Game Launchers (2-column compact cards) */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('tap');
-                    setBounceGameOpen(true);
-                  }}
-                  className="rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 hover:from-indigo-600 hover:to-pink-600 text-white p-2.5 shadow-sm text-left active:scale-[0.98] transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <Gamepad2 className="w-4 h-4 text-amber-200" />
-                    <span className="text-[10px] font-bold text-amber-200 tabular-nums">
-                      🏆 {farm.state.bounceHighScore.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="text-xs font-black mt-1">ぴあのポン！</div>
-                  <div className="text-[9.5px] text-indigo-100 leading-tight mt-0.5">
-                    全16曲・練習・🥁ドラム
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('tap');
-                    setMarioMode('adventure');
-                  }}
-                  className="rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white p-2.5 shadow-sm text-left active:scale-[0.98] transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm leading-none">🏰</span>
-                    <span className="text-[10px] font-bold text-amber-100 tabular-nums">
-                      {farm.state.marioClearedCodes.includes('3-5')
-                        ? '👑 大魔王撃破'
-                        : `STAGE ${farm.state.marioClearedCodes.length}/15`}
-                    </span>
-                  </div>
-                  <div className="text-xs font-black mt-1">マリオ・コード冒険</div>
-                  <div className="text-[9.5px] text-amber-100 leading-tight mt-0.5">
-                    コード学習15面＆🪙コイン
-                  </div>
-                </button>
-              </div>
 
               <MetronomePanel
                 isNight={isNight}
@@ -210,6 +173,19 @@ export default function App() {
                 onGoToLog={() => setActiveTab('log')}
               />
             </div>
+          )}
+
+          {activeTab === 'game' && (
+            <GameTab
+              isNight={isNight}
+              bleConnected={farm.bleConnected}
+              bounceHighScore={farm.state.bounceHighScore}
+              coinJumpHighScore={farm.state.coinJumpHighScore}
+              marioClearedCodes={farm.state.marioClearedCodes}
+              onOpenBounce={() => setBounceGameOpen(true)}
+              onOpenMarioAdventure={() => setMarioMode('adventure')}
+              onOpenCoinJump={() => setMarioMode('coin')}
+            />
           )}
 
           {activeTab === 'market' && (
@@ -290,11 +266,11 @@ export default function App() {
           />
         </main>
 
-        {/* Bottom 5-Tab Navigation */}
+        {/* Bottom 6-Tab Navigation */}
         <nav className="fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)]">
-          <div className="mx-auto max-w-md px-3 pb-2.5 pt-1">
+          <div className="mx-auto max-w-md px-2 pb-2.5 pt-1">
             <div
-              className={`grid grid-cols-5 gap-1 rounded-2xl border p-1.5 shadow-lg backdrop-blur-md ${
+              className={`grid grid-cols-6 gap-0.5 rounded-2xl border p-1 shadow-lg backdrop-blur-md ${
                 isNight
                   ? 'bg-slate-900/92 border-indigo-700/70'
                   : 'bg-amber-50/95 border-amber-200'
@@ -314,7 +290,7 @@ export default function App() {
                       if (activeTab !== tab.id) playSfx('tap');
                       setActiveTab(tab.id);
                     }}
-                    className={`relative flex flex-col items-center justify-center py-2 rounded-xl text-[11px] font-extrabold transition-all ${
+                    className={`relative flex flex-col items-center justify-center py-2 rounded-xl text-[10px] font-extrabold transition-all ${
                       active
                         ? 'bg-emerald-500 text-white shadow-xs'
                         : isNight

@@ -17,6 +17,7 @@ import {
   SongDifficulty,
 } from '../data/bounceSongs';
 import { useForcedLandscape } from '../hooks/useForcedLandscape';
+import { playAccompanimentBeat, playDrumStick } from '../lib/bounceAccompaniment';
 import { playGmDrum } from '../lib/drumSynth';
 import { ensureGrandPianoLoaded, isGrandPianoReady } from '../lib/grandPiano';
 import { playSfx } from '../lib/sfx';
@@ -274,6 +275,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [selectedSongId, setSelectedSongId] = useState<string>(BOUNCE_SONGS[0].id);
   const [practiceMode, setPracticeMode] = useState(false);
   const [startTempo, setStartTempo] = useState<number>(0.75);
+  const [accompanimentOn, setAccompanimentOn] = useState<boolean>(true);
+  const [countInNum, setCountInNum] = useState<number | null>(null);
 
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
@@ -311,6 +314,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const songRef = useRef<BounceSong>(selectedSong);
   const practiceModeRef = useRef(practiceMode);
   const startTempoRef = useRef(startTempo);
+  const accompanimentOnRef = useRef(accompanimentOn);
 
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
@@ -330,6 +334,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const lapPauseUntilRef = useRef(0);
   const rewardGivenRef = useRef(false);
 
+  // Beat-locked drumstick count-in & accompaniment clock
+  const lapNeedsInitRef = useRef(false);
+  const lapHitZeroMsRef = useRef(0);
+  const lapBeatMsRef = useRef(700);
+  const countInFiredRef = useRef(0); // 0..4
+  const accompBeatIdxRef = useRef(0);
+  const nextBallSpawnAtMsRef = useRef(0);
+
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
@@ -348,6 +360,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   useEffect(() => {
     startTempoRef.current = startTempo;
   }, [startTempo]);
+  useEffect(() => {
+    accompanimentOnRef.current = accompanimentOn;
+  }, [accompanimentOn]);
 
   const flashKey = useCallback((midi: number, state: 'hit' | 'miss' | 'press') => {
     setLitKeys((prev) => ({ ...prev, [midi]: state }));
@@ -366,6 +381,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     phaseRef.current = 'gameover';
     setPhase('gameover');
     setLapBanner(null);
+    setCountInNum(null);
     if (!practiceModeRef.current && !rewardGivenRef.current && scoreRef.current > 0) {
       rewardGivenRef.current = true;
       onFinishScore(scoreRef.current);
@@ -404,6 +420,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     melodyStepIdxRef.current = 0;
     awaitingLapEndRef.current = false;
     lapPauseUntilRef.current = 0;
+    lapNeedsInitRef.current = true;
+    countInFiredRef.current = 0;
+    accompBeatIdxRef.current = 0;
 
     setScore(0);
     setCombo(0);
@@ -413,6 +432,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     setLap(1);
     setSongStepProgress(0);
     setLapBanner(null);
+    setCountInNum(null);
     phaseRef.current = 'playing';
     setPhase('playing');
     playSfx('tap');
@@ -685,67 +705,105 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               if (now >= lapPauseUntilRef.current) {
                 lapPauseUntilRef.current = 0;
                 setLapBanner(null);
-                lastSpawnMsRef.current = now;
-                nextSpawnDelayMsRef.current = 350;
+                lapNeedsInitRef.current = true;
               }
-            } else if (awaitingLapEndRef.current) {
-              const anyRemaining = ballsRef.current.some((b) => !b.bounced);
-              if (!anyRemaining) {
-                awaitingLapEndRef.current = false;
-                const finishedLap = lapRef.current;
-                const nextLap = finishedLap + 1;
-                const nextTempo = getLapTempoMult(startTempoRef.current, nextLap);
-                lapRef.current = nextLap;
-                melodyStepIdxRef.current = 0;
-                setLap(nextLap);
-                setSongStepProgress(0);
-                setLapBanner(
-                  `🎉 ${finishedLap}周クリア！次はテンポUP（×${nextTempo.toFixed(2)}）`
-                );
-                playSfx('harvest');
-                lapPauseUntilRef.current = now + 2100;
+            } else {
+              // Initialize beat-locked 4-count drumstick + accompaniment clock for this lap
+              if (lapNeedsInitRef.current) {
+                lapNeedsInitRef.current = false;
+                const beatMs = Math.max(220, song.baseBeatMs / currentTempo);
+                const vy = Math.max(40, song.baseFallSpeed * currentTempo * hScale);
+                const fallTimeMs = ((hitLineY + 18) / vy) * 1000;
+                const leadMs = Math.max(4 * beatMs, fallTimeMs + 120);
+                lapBeatMsRef.current = beatMs;
+                lapHitZeroMsRef.current = now + leadMs;
+                nextBallSpawnAtMsRef.current = lapHitZeroMsRef.current - fallTimeMs;
+                countInFiredRef.current = 0;
+                accompBeatIdxRef.current = 0;
               }
-            } else if (now - lastSpawnMsRef.current >= nextSpawnDelayMsRef.current) {
-              lastSpawnMsRef.current = now;
-              const stepId = nextStepIdRef.current++;
-              const step = song.steps[melodyStepIdxRef.current];
-              if (step) {
-                const keyMap =
-                  octaves === 3
-                    ? KEY_BY_MIDI_3OCT
-                    : octaves === 2
-                      ? KEY_BY_MIDI_2OCT
-                      : KEY_BY_MIDI_1OCT;
-                const midiList = Array.isArray(step.midi) ? step.midi : [step.midi];
-                for (const m of midiList) {
-                  const chosen = keyMap.get(m) || WHITE_KEYS_1OCT[0];
-                  ballsRef.current.push({
-                    id: nextBallIdRef.current++,
-                    stepId,
-                    midi: chosen.midi,
-                    drumMidi: chosen.drumMidi,
-                    isBlack: chosen.isBlack,
-                    label: chosen.solfege,
-                    color: chosen.color,
-                    x: chosen.xRatio,
-                    y: -18,
-                    vx: 0,
-                    vy: song.baseFallSpeed * currentTempo * hScale,
-                    bounced: false,
-                    alpha: 1,
-                  });
+
+              const beatMs = lapBeatMsRef.current;
+              const hitZeroMs = lapHitZeroMsRef.current;
+
+              // 1. Fire 4 wooden drumstick count-in clicks ("1, 2, 3, 4") right before Beat 0
+              if (countInFiredRef.current < 4) {
+                const nextClickIndex = countInFiredRef.current; // 0..3
+                const clickAtMs = hitZeroMs - (4 - nextClickIndex) * beatMs;
+                if (now >= clickAtMs) {
+                  playDrumStick(nextClickIndex === 0);
+                  countInFiredRef.current = nextClickIndex + 1;
+                  setCountInNum(nextClickIndex + 1);
                 }
+              } else if (now >= hitZeroMs) {
+                setCountInNum((prev) => (prev !== null ? null : prev));
+              }
 
-                melodyStepIdxRef.current += 1;
-                setSongStepProgress(melodyStepIdxRef.current);
+              // 2. Fire beat-locked song accompaniment if enabled (from Beat 0 until lap completes)
+              if (accompanimentOnRef.current && now >= hitZeroMs) {
+                const targetBeatAt = hitZeroMs + accompBeatIdxRef.current * beatMs;
+                if (now >= targetBeatAt) {
+                  playAccompanimentBeat(song.id, accompBeatIdxRef.current, beatMs / 1000);
+                  accompBeatIdxRef.current += 1;
+                }
+              }
 
-                if (melodyStepIdxRef.current >= song.steps.length) {
-                  awaitingLapEndRef.current = true;
-                } else {
-                  nextSpawnDelayMsRef.current = Math.max(
-                    200,
-                    (song.baseBeatMs * step.beats) / currentTempo
+              // 3. Spawn melody notes on exact musical schedule
+              if (awaitingLapEndRef.current) {
+                const anyRemaining = ballsRef.current.some((b) => !b.bounced);
+                if (!anyRemaining) {
+                  awaitingLapEndRef.current = false;
+                  const finishedLap = lapRef.current;
+                  const nextLap = finishedLap + 1;
+                  const nextTempo = getLapTempoMult(startTempoRef.current, nextLap);
+                  lapRef.current = nextLap;
+                  melodyStepIdxRef.current = 0;
+                  setLap(nextLap);
+                  setSongStepProgress(0);
+                  setCountInNum(null);
+                  setLapBanner(
+                    `🎉 ${finishedLap}周クリア！次はテンポUP（×${nextTempo.toFixed(2)}）`
                   );
+                  playSfx('harvest');
+                  lapPauseUntilRef.current = now + 2100;
+                }
+              } else if (now >= nextBallSpawnAtMsRef.current) {
+                const stepId = nextStepIdRef.current++;
+                const step = song.steps[melodyStepIdxRef.current];
+                if (step) {
+                  const keyMap =
+                    octaves === 3
+                      ? KEY_BY_MIDI_3OCT
+                      : octaves === 2
+                        ? KEY_BY_MIDI_2OCT
+                        : KEY_BY_MIDI_1OCT;
+                  const midiList = Array.isArray(step.midi) ? step.midi : [step.midi];
+                  for (const m of midiList) {
+                    const chosen = keyMap.get(m) || WHITE_KEYS_1OCT[0];
+                    ballsRef.current.push({
+                      id: nextBallIdRef.current++,
+                      stepId,
+                      midi: chosen.midi,
+                      drumMidi: chosen.drumMidi,
+                      isBlack: chosen.isBlack,
+                      label: chosen.solfege,
+                      color: chosen.color,
+                      x: chosen.xRatio,
+                      y: -18,
+                      vx: 0,
+                      vy: song.baseFallSpeed * currentTempo * hScale,
+                      bounced: false,
+                      alpha: 1,
+                    });
+                  }
+
+                  melodyStepIdxRef.current += 1;
+                  setSongStepProgress(melodyStepIdxRef.current);
+
+                  if (melodyStepIdxRef.current >= song.steps.length) {
+                    awaitingLapEndRef.current = true;
+                  } else {
+                    nextBallSpawnAtMsRef.current += Math.max(180, beatMs * step.beats);
+                  }
                 }
               }
             }
@@ -1175,6 +1233,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             </div>
           )}
 
+          {/* Drumstick 4-Count Overlay */}
+          {phase === 'playing' && !isDrumMode && countInNum !== null && !lapBanner && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-slate-950/85 border-2 border-amber-300 shadow-lg flex items-center gap-2">
+              <span className="text-base">🥁</span>
+              <span className="text-lg font-black text-amber-300 tabular-nums">
+                {countInNum}
+              </span>
+              <span className="text-[10px] font-bold text-slate-200">
+                / 4 カウント
+              </span>
+            </div>
+          )}
+
           {/* Lap Clear Celebration Banner */}
           {phase === 'playing' && lapBanner && (
             <div className="pointer-events-none absolute inset-x-3 top-1/3 z-20 rounded-2xl bg-gradient-to-r from-amber-500/95 via-yellow-400/95 to-emerald-400/95 text-slate-950 px-3 py-2.5 text-center shadow-xl border-2 border-white">
@@ -1222,31 +1293,48 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                 </button>
               </div>
 
-              {/* Start Tempo Selector (for Melody songs) */}
+              {/* Start Tempo Selector + Accompaniment ON/OFF (for Melody songs) */}
               {!isDrumMode && (
-                <div className="rounded-xl bg-slate-900/90 border border-slate-700/90 px-2 py-1.5 flex items-center justify-between gap-1.5">
-                  <span className="text-[10px] font-black text-amber-200 shrink-0">
-                    ⏱ 開始テンポ
-                  </span>
-                  <div className="grid grid-cols-5 gap-1 flex-1">
-                    {START_TEMPO_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          playSfx('tap');
-                          setStartTempo(opt.value);
-                        }}
-                        className={`py-1 rounded-lg text-[9.5px] font-black tabular-nums transition-all ${
-                          startTempo === opt.value
-                            ? 'bg-amber-400 text-amber-950 shadow-xs'
-                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                <div className="flex items-center gap-1.5">
+                  <div className="flex-1 rounded-xl bg-slate-900/90 border border-slate-700/90 px-2 py-1.5 flex items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-black text-amber-200 shrink-0">
+                      ⏱ テンポ
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 flex-1">
+                      {START_TEMPO_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            playSfx('tap');
+                            setStartTempo(opt.value);
+                          }}
+                          className={`py-1 rounded-lg text-[9.5px] font-black tabular-nums transition-all ${
+                            startTempo === opt.value
+                              ? 'bg-amber-400 text-amber-950 shadow-xs'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('tap');
+                      setAccompanimentOn((v) => !v);
+                    }}
+                    className={`shrink-0 rounded-xl px-2.5 py-2 border text-[10px] font-black transition-all active:scale-95 ${
+                      accompanimentOn
+                        ? 'bg-sky-400 text-sky-950 border-sky-200 shadow-xs'
+                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {accompanimentOn ? '🎼 伴奏 ON' : '🔇 伴奏 OFF'}
+                  </button>
                 </div>
               )}
 

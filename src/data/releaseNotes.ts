@@ -9,11 +9,17 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.15.1';
+export const APP_VERSION = '2026.12.15.2';
 export const RELEASE_DATE = '2026年12月15日';
 export const RELEASE_TITLE = '最上級「旅立ちの日に」フルコーラス＆黒鍵くっきり対応！';
 
 export const RELEASE_ITEMS: ReleaseNoteItem[] = [
+  {
+    emoji: '🥁',
+    title: 'ぴあのポンにドラムスティック4カウント＆曲別伴奏を追加！',
+    detail:
+      '曲の開始前に「1・2・3・4」のスティックカウントが鳴り、テンポに完全同期した伴奏付きで演奏できます（曲選択画面で伴奏ON/OFF切替可）。',
+  },
   {
     emoji: '🎓',
     title: 'ぴあのポン最上級「旅立ちの日に（小学校Ver）」4アレンジ追加！',

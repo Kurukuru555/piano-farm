@@ -193,11 +193,8 @@ interface FloatingText {
   life: number;
 }
 
-const CANVAS_W = 400;
-const CANVAS_H = 330;
-const HIT_LINE_Y = CANVAS_H * 0.86;
-const BOUNCE_TOP_Y = CANVAS_H * 0.67;
-const BOUNCE_BOTTOM_Y = CANVAS_H * 0.97;
+const DEFAULT_CANVAS_W = 760;
+const DEFAULT_CANVAS_H = 220;
 
 export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   bleConnected,
@@ -234,6 +231,10 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const tempoMult = getLapTempoMult(startTempo, lap);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasSizeRef = useRef<{ w: number; h: number }>({
+    w: DEFAULT_CANVAS_W,
+    h: DEFAULT_CANVAS_H,
+  });
   const ballsRef = useRef<Ball[]>([]);
   const sparksRef = useRef<Spark[]>([]);
   const textsRef = useRef<FloatingText[]>([]);
@@ -385,10 +386,15 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         return;
       }
 
+      const { w: cw, h: ch } = canvasSizeRef.current;
+      const hitLineY = ch * 0.84;
+      const bounceTopY = ch * 0.58;
+      const bounceBottomY = ch * 0.97;
+
       const candidates = ballsRef.current
         .filter((b) => {
           if (b.bounced) return false;
-          if (b.y < BOUNCE_TOP_Y || b.y > BOUNCE_BOTTOM_Y) return false;
+          if (b.y < bounceTopY || b.y > bounceBottomY) return false;
           if (b.midi === mapped) return true;
           if (
             !drumMode &&
@@ -413,11 +419,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           comboRef.current = 0;
           setCombo(0);
 
-          const kx = (keyDef ? keyDef.xRatio : 0.5) * CANVAS_W;
+          const kx = (keyDef ? keyDef.xRatio : 0.5) * cw;
           if (practiceModeRef.current) {
             textsRef.current.push({
               x: kx,
-              y: HIT_LINE_Y - 12,
+              y: hitLineY - 12,
               text: 'おしい！',
               color: '#cbd5e1',
               life: 0.85,
@@ -428,7 +434,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             if (!drumMode) playSfx('error');
             textsRef.current.push({
               x: kx,
-              y: HIT_LINE_Y - 12,
+              y: hitLineY - 12,
               text: 'NG! ミスタッチ',
               color: '#fb7185',
               life: 1,
@@ -441,10 +447,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         return;
       }
 
-      const dist = Math.abs(target.y - HIT_LINE_Y);
-      const isPerfect = dist <= 28;
+      const dist = Math.abs(target.y - hitLineY);
+      const isPerfect = dist <= Math.max(18, ch * 0.11);
       target.bounced = true;
-      target.vy = isPerfect ? -560 : -460;
+      const hScale = ch / 300;
+      target.vy = (isPerfect ? -520 : -430) * hScale;
       target.vx = (Math.random() - 0.5) * 190;
 
       comboRef.current += 1;
@@ -468,7 +475,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       setBouncedCount(bouncedRef.current);
       flashKey(target.midi, 'hit');
 
-      const px = target.x * CANVAS_W;
+      const px = target.x * cw;
       const py = target.y;
       for (let i = 0; i < 12; i++) {
         const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
@@ -516,7 +523,27 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
 
-      if (ctx) {
+      if (canvas && ctx) {
+        // Dynamically match backing store to actual CSS size * devicePixelRatio for razor-sharp Retina rendering
+        const cssW = Math.max(200, Math.round(canvas.clientWidth || DEFAULT_CANVAS_W));
+        const cssH = Math.max(120, Math.round(canvas.clientHeight || DEFAULT_CANVAS_H));
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const targetBufW = Math.round(cssW * dpr);
+        const targetBufH = Math.round(cssH * dpr);
+        if (canvas.width !== targetBufW || canvas.height !== targetBufH) {
+          canvas.width = targetBufW;
+          canvas.height = targetBufH;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvasSizeRef.current = { w: cssW, h: cssH };
+
+        const cw = cssW;
+        const ch = cssH;
+        const hScale = ch / 300;
+        const hitLineY = ch * 0.84;
+        const bounceTopY = ch * 0.58;
+        const bounceBottomY = ch * 0.97;
+
         const mode = difficultyRef.current;
         const twoOct = mode !== 'drum' && songRef.current.twoOctaves;
 
@@ -546,9 +573,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   label: kDef.drumLabel,
                   color: kDef.drumColor,
                   x: kDef.xRatio,
-                  y: -22,
+                  y: -18,
                   vx: 0,
-                  vy: drumCfg.baseSpeed * speedBoost,
+                  vy: drumCfg.baseSpeed * speedBoost * hScale,
                   bounced: false,
                   alpha: 1,
                 });
@@ -603,9 +630,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   label: chosen.solfege,
                   color: chosen.color,
                   x: chosen.xRatio,
-                  y: -22,
+                  y: -18,
                   vx: 0,
-                  vy: song.baseFallSpeed * currentTempo,
+                  vy: song.baseFallSpeed * currentTempo * hScale,
                   bounced: false,
                   alpha: 1,
                 });
@@ -629,22 +656,22 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           const nextBalls: Ball[] = [];
           for (const b of ballsRef.current) {
             if (b.bounced) {
-              b.x += (b.vx * dt) / CANVAS_W;
+              b.x += (b.vx * dt) / cw;
               b.y += b.vy * dt;
-              b.vy += 420 * dt;
+              b.vy += 420 * hScale * dt;
               b.alpha -= dt * 1.45;
               if (b.alpha > 0.05 && b.y > -60) {
                 nextBalls.push(b);
               }
             } else {
               b.y += b.vy * dt;
-              if (b.y > CANVAS_H + 18) {
+              if (b.y > ch + 18) {
                 comboRef.current = 0;
                 setCombo(0);
                 if (practiceModeRef.current) {
                   textsRef.current.push({
-                    x: b.x * CANVAS_W,
-                    y: CANVAS_H - 22,
+                    x: b.x * cw,
+                    y: ch - 18,
                     text: 'パス',
                     color: '#94a3b8',
                     life: 0.75,
@@ -654,8 +681,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   setLives(Math.max(0, livesRef.current));
                   playSfx('error');
                   textsRef.current.push({
-                    x: b.x * CANVAS_W,
-                    y: CANVAS_H - 22,
+                    x: b.x * cw,
+                    y: ch - 18,
                     text: 'MISS!',
                     color: '#fb7185',
                     life: 1,
@@ -692,7 +719,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           .filter((t) => t.life > 0);
 
         // Background
-        const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, ch);
         if (mode === 'drum') {
           bgGrad.addColorStop(0, '#0f172a');
           bgGrad.addColorStop(0.7, '#3b0764');
@@ -703,53 +730,53 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           bgGrad.addColorStop(1, '#064e3b');
         }
         ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        ctx.fillRect(0, 0, cw, ch);
 
         // Vertical lane guides (14 for 2-octave, 8 for 1-octave/drum)
         const laneCount = twoOct ? 14 : 8;
         ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.lineWidth = 1;
         for (let i = 1; i < laneCount; i++) {
-          const lx = (CANVAS_W / laneCount) * i;
+          const lx = (cw / laneCount) * i;
           ctx.beginPath();
           ctx.moveTo(lx, 0);
-          ctx.lineTo(lx, CANVAS_H);
+          ctx.lineTo(lx, ch);
           ctx.stroke();
         }
         // Subtle octave divider line between B4 and C5 in 2-octave mode
         if (twoOct) {
-          ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.moveTo(CANVAS_W / 2, 0);
-          ctx.lineTo(CANVAS_W / 2, CANVAS_H);
+          ctx.moveTo(cw / 2, 0);
+          ctx.lineTo(cw / 2, ch);
           ctx.stroke();
         }
 
         // Bounce zone
         ctx.fillStyle =
           mode === 'drum' ? 'rgba(251, 191, 36, 0.16)' : 'rgba(16, 185, 129, 0.16)';
-        ctx.fillRect(0, BOUNCE_TOP_Y, CANVAS_W, BOUNCE_BOTTOM_Y - BOUNCE_TOP_Y);
+        ctx.fillRect(0, bounceTopY, cw, bounceBottomY - bounceTopY);
 
         ctx.save();
         ctx.strokeStyle = mode === 'drum' ? '#fbbf24' : '#34d399';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.moveTo(0, HIT_LINE_Y);
-        ctx.lineTo(CANVAS_W, HIT_LINE_Y);
+        ctx.moveTo(0, hitLineY);
+        ctx.lineTo(cw, hitLineY);
         ctx.stroke();
         ctx.restore();
 
-        ctx.fillStyle = 'rgba(254, 243, 199, 0.78)';
-        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.85)';
+        ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'right';
         ctx.fillText(
           mode === 'drum'
             ? '▲ 同時押しOK！ここでビートを刻もう！'
             : '▲ ここで鍵盤を弾いてはねかえす！',
-          CANVAS_W - 8,
-          HIT_LINE_Y - 6
+          cw - 10,
+          hitLineY - 6
         );
 
         // Drum simultaneous beams
@@ -762,7 +789,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         }
         for (const group of unbouncedByStep.values()) {
           if (group.length >= 2) {
-            const xs = group.map((g) => g.x * CANVAS_W);
+            const xs = group.map((g) => g.x * cw);
             const minX = Math.min(...xs);
             const maxX = Math.max(...xs);
             const avgY = group[0].y;
@@ -777,12 +804,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           }
         }
 
-        // Balls
+        // Balls (perfectly circular & HiDPI sharp!)
+        const laneW = cw / laneCount;
+        const baseR = Math.min(20, Math.max(13, laneW * 0.38));
         for (const b of ballsRef.current) {
-          const px = b.x * CANVAS_W;
+          const px = b.x * cw;
           const py = b.y;
-          const inZone = !b.bounced && py >= BOUNCE_TOP_Y && py <= BOUNCE_BOTTOM_Y;
-          const baseR = twoOct ? 14 : 18;
+          const inZone = !b.bounced && py >= bounceTopY && py <= bounceBottomY;
           const radius = b.bounced ? baseR : inZone ? baseR + 2.5 : baseR;
 
           ctx.save();
@@ -799,7 +827,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.arc(px, py, radius, 0, Math.PI * 2);
           ctx.fillStyle = b.color;
           ctx.fill();
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           ctx.strokeStyle = '#ffffff';
           ctx.stroke();
 
@@ -809,14 +837,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.fill();
 
           ctx.fillStyle = '#ffffff';
-          ctx.font = twoOct
-            ? '900 8px sans-serif'
-            : b.label.length >= 4
-              ? '900 8.5px sans-serif'
-              : '900 10.5px sans-serif';
+          const fontSize =
+            b.label.length >= 4
+              ? Math.max(9, Math.round(radius * 0.55))
+              : Math.max(11, Math.round(radius * 0.72));
+          ctx.font = `900 ${fontSize}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(b.label, px, py + 1);
+          ctx.fillText(b.label, px, py + 0.5);
           ctx.restore();
         }
 
@@ -985,8 +1013,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         <div className="relative bg-slate-950 flex-1 min-h-0 overflow-hidden">
           <canvas
             ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
             className="w-full h-full block"
           />
 

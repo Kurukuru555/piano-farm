@@ -240,12 +240,12 @@ interface Fireball {
   vx: number;
 }
 
-const CANVAS_W = 400;
-const CANVAS_H = 225;
-const GROUND_Y = 178;
-const MARIO_X = 48;
-const HIT_MIN_X = 72;
-const HIT_MAX_X = 290;
+const CANVAS_W = 540;
+const CANVAS_H = 210;
+const GROUND_Y = 166;
+const MARIO_X = 56;
+const HIT_MIN_X = 84;
+const HIT_MAX_X = 390;
 
 export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   bleConnected,
@@ -533,7 +533,15 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
 
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
-      if (ctx) {
+      if (canvas && ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        const targetBufW = Math.round(CANVAS_W * dpr);
+        const targetBufH = Math.round(CANVAS_H * dpr);
+        if (canvas.width !== targetBufW || canvas.height !== targetBufH) {
+          canvas.width = targetBufW;
+          canvas.height = targetBufH;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
         ctx.save();
         if (shakeRef.current > 0) {

@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Heart, Play, RotateCcw, Trophy, X } from 'lucide-react';
-import { MARIO_STAGES, StageConfig, TargetKey } from '../data/marioStages';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Heart, Lightbulb, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import { ChordDef, MARIO_STAGES, StageConfig } from '../data/marioStages';
 import { getSharedAudioContext } from '../lib/grandPiano';
+import { playPreviewTone } from '../lib/soundSynth';
 
 interface MarioAdventureGameProps {
   bleConnected: boolean;
@@ -13,23 +14,6 @@ interface MarioAdventureGameProps {
 }
 
 // 8-bit Chiptune SFX
-function play8BitTone(midi: number, dur = 0.14): void {
-  const ctx = getSharedAudioContext();
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  const freq = 440 * Math.pow(2, (midi - 69) / 12);
-  const osc = ctx.createOscillator();
-  const g = ctx.createGain();
-  osc.type = 'square';
-  osc.frequency.setValueAtTime(freq, now);
-  g.gain.setValueAtTime(0.1, now);
-  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  osc.connect(g);
-  g.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + dur + 0.02);
-}
-
 function play8BitEvent(kind: 'stomp' | 'fire' | 'hurt' | 'clear' | 'victory'): void {
   const ctx = getSharedAudioContext();
   if (!ctx) return;
@@ -120,62 +104,58 @@ const MARIO_JUMP = [
   '............',
 ];
 
-const GOOMBA_SPRITE = [
+const GOOMBA = [
   '....HHHH....',
-  '...HHHHHH...',
   '..HHHHHHHH..',
-  '.HHKHHHHKHH.',
-  'HHHKWHHKWHHH',
-  'HHHHKHHKHHHH',
+  '.HHHHHHHHHH.',
+  'HHKKHHHHKKHH',
+  'HHWKHHHHKWHH',
   'HHHHHHHHHHHH',
-  '..SSSSSSSS..',
+  '.HHHHHHHHHH.',
   '...SSSSSS...',
-  '..KKK..KKK..',
+  '..SSSSSSSS..',
+  '..KK....KK..',
   '.KKKK..KKKK.',
 ];
 
-const KOOPA_SPRITE = [
-  '....GGG.....',
-  '...GWWGG....',
-  '...GWKGG....',
+const KOOPA = [
   '....GGGG....',
-  '..DDGGGGGG..',
-  '.DGGGGGGGGD.',
-  '.DGWGGGGWGD.',
-  '.DGGGGGGGGD.',
-  '..YYYYYYYY..',
-  '..YY....YY..',
-  '.OOO....OOO.',
+  '..GGYGGYGG..',
+  '.GGYYYYYYGG.',
+  'GGYGGGGGGYGG',
+  'GGYGGGGGGYGG',
+  '.GGYYYYYYGG.',
+  '..WWWWWWWW..',
+  '.SS......SS.',
+  'SSS......SSS',
 ];
 
-const SPINY_SPRITE = [
-  '..W..WW..W..',
-  '.WRWWRRWRW..',
-  '.RRRRRRRRR..',
-  'WRRRRRRRRRW.',
-  'RRRRKRRKRRRR',
+const SPINY = [
+  '..W..W..W...',
+  '.WRRWRRWRR..',
   'RRRRRRRRRRRR',
-  '..YYYYYYYY..',
-  '.YYY....YYY.',
+  'RRWWRRRRWWRR',
+  'RRRRRRRRRRRR',
+  '.YYYYYYYYYY.',
+  '..KK....KK..',
 ];
 
 const BOWSER_SPRITE = [
-  '..WW..RRRR..W...',
-  '.WGGWRRRRRRWW...',
-  '.GGGGGGGGGGD....',
-  'GWWGGGGGGGDW....',
-  'GKGGGGGGGDGGW...',
-  'GGGGYYGGGDGGGW..',
-  '.YYYYYYGGDGGGG..',
-  '..YYYYYYGDGGGGW.',
-  '..YYYYYYGDGGGG..',
-  '.GYYYYYYGDGGGW..',
-  'GGYYYYYYGDGGG...',
-  'GG.YYYYYGDGG....',
-  '...YYYYGGD......',
-  '..GGG...GGG.....',
-  '.GGGG...GGGG....',
-  'WWGGW...WWGGW...',
+  '....YYYY....WW..',
+  '...YYYYYY..W..W.',
+  '..GGGGGGGGWW..W.',
+  '.GGWKKGGGGGGGG..',
+  '.GGGGGGGGGGGGGG.',
+  'GGGGWWWWGGGGDGG.',
+  '.GGGRRRRGGGDGGD.',
+  '..GGGGGGGGDDGGDD',
+  '...YYYYYYDDGGDD.',
+  '..YYYYYYYDDGGDD.',
+  '..YYYYYYYGGGGGG.',
+  '.GGYYYYYYGGGGG..',
+  '.GGGYYYYGGGGG...',
+  'GGGG....GGGG....',
+  'KKK......KKK....',
 ];
 
 function drawPixels(
@@ -183,89 +163,88 @@ function drawPixels(
   grid: string[],
   x: number,
   y: number,
-  px: number
-): void {
+  scale: number
+) {
   for (let r = 0; r < grid.length; r++) {
     const row = grid[r];
     for (let c = 0; c < row.length; c++) {
-      const col = PAL[row[c]];
-      if (!col) continue;
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(x + c * px), Math.round(y + r * px), px, px);
+      const ch = row[c];
+      if (ch === '.') continue;
+      const color = PAL[ch];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x + c * scale), Math.round(y + r * scale), scale, scale);
     }
   }
 }
 
-interface Obstacle {
-  id: number;
-  x: number;
-  y: number;
+// 2-Octave Keyboard layout: C4 (60) .. B5 (83) -> 14 white keys + 10 black keys
+interface WhiteKeySpec {
+  midi: number;
+  pc: number;
   label: string;
-  keys: TargetKey[];
-  hitIds: Set<string>;
-  enemyKind: 'goomba' | 'koopa' | 'spiny' | 'fireball';
-  defeated: boolean;
-  vy: number;
+  octTag?: string;
 }
 
-interface PlayerFireball {
-  x: number;
-  y: number;
-  vx: number;
+interface BlackKeySpec {
+  midi: number;
+  pc: number;
+  label: string;
+  whiteIndexAfter: number; // 0..13 (left white key index)
 }
 
-const CANVAS_W = 400;
-const CANVAS_H = 276;
-const GROUND_Y = 226;
-const MARIO_X = 54;
-const HIT_MIN_X = 72;
-const HIT_MAX_X = 212;
-
-const SINGLE_WHITE_KEYS = [
-  { midi: 60, pc: 0, label: 'ド', color: '#ef4444' },
-  { midi: 62, pc: 2, label: 'レ', color: '#f97316' },
-  { midi: 64, pc: 4, label: 'ミ', color: '#eab308' },
-  { midi: 65, pc: 5, label: 'ファ', color: '#22c55e' },
-  { midi: 67, pc: 7, label: 'ソ', color: '#06b6d4' },
-  { midi: 69, pc: 9, label: 'ラ', color: '#3b82f6' },
-  { midi: 71, pc: 11, label: 'シ', color: '#8b5cf6' },
-  { midi: 72, pc: 0, label: 'ド', color: '#ec4899' },
-];
-
-const SINGLE_BLACK_KEYS = [
-  { midi: 61, pc: 1, label: 'ド#', xRatio: 1 / 8 },
-  { midi: 63, pc: 3, label: 'レ#', xRatio: 2 / 8 },
-  { midi: 66, pc: 6, label: 'ファ#', xRatio: 4 / 8 },
-  { midi: 68, pc: 8, label: 'ソ#', xRatio: 5 / 8 },
-  { midi: 70, pc: 10, label: 'シb', xRatio: 6 / 8 },
-];
-
-const LEFT_HAND_KEYS = [
-  { midi: 48, pc: 0, label: '左ド' },
-  { midi: 50, pc: 2, label: '左レ' },
-  { midi: 52, pc: 4, label: '左ミ' },
-  { midi: 53, pc: 5, label: '左ファ' },
-  { midi: 55, pc: 7, label: '左ソ' },
-  { midi: 57, pc: 9, label: '左ラ' },
-];
-
-const RIGHT_HAND_WHITE = [
-  { midi: 60, pc: 0, label: 'ド' },
+const WHITE_KEYS_2OCT: WhiteKeySpec[] = [
+  { midi: 60, pc: 0, label: 'ド', octTag: 'C4' },
   { midi: 62, pc: 2, label: 'レ' },
   { midi: 64, pc: 4, label: 'ミ' },
   { midi: 65, pc: 5, label: 'ファ' },
   { midi: 67, pc: 7, label: 'ソ' },
   { midi: 69, pc: 9, label: 'ラ' },
   { midi: 71, pc: 11, label: 'シ' },
+  { midi: 72, pc: 0, label: 'ド', octTag: 'C5' },
+  { midi: 74, pc: 2, label: 'レ' },
+  { midi: 76, pc: 4, label: 'ミ' },
+  { midi: 77, pc: 5, label: 'ファ' },
+  { midi: 79, pc: 7, label: 'ソ' },
+  { midi: 81, pc: 9, label: 'ラ' },
+  { midi: 83, pc: 11, label: 'シ' },
 ];
 
-const RIGHT_HAND_BLACK = [
-  { midi: 61, pc: 1, label: 'ド#', afterIdx: 0 },
-  { midi: 63, pc: 3, label: 'レ#', afterIdx: 1 },
-  { midi: 66, pc: 6, label: 'ファ#', afterIdx: 3 },
-  { midi: 68, pc: 8, label: 'ソ#', afterIdx: 4 },
-  { midi: 70, pc: 10, label: 'シb', afterIdx: 5 },
+const BLACK_KEYS_2OCT: BlackKeySpec[] = [
+  { midi: 61, pc: 1, label: 'C#', whiteIndexAfter: 0 },
+  { midi: 63, pc: 3, label: 'E♭', whiteIndexAfter: 1 },
+  { midi: 66, pc: 6, label: 'F#', whiteIndexAfter: 3 },
+  { midi: 68, pc: 8, label: 'A♭', whiteIndexAfter: 4 },
+  { midi: 70, pc: 10, label: 'B♭', whiteIndexAfter: 5 },
+  { midi: 73, pc: 1, label: 'C#', whiteIndexAfter: 7 },
+  { midi: 75, pc: 3, label: 'E♭', whiteIndexAfter: 8 },
+  { midi: 78, pc: 6, label: 'F#', whiteIndexAfter: 10 },
+  { midi: 80, pc: 8, label: 'A♭', whiteIndexAfter: 11 },
+  { midi: 82, pc: 10, label: 'B♭', whiteIndexAfter: 12 },
 ];
+
+interface Enemy {
+  id: number;
+  x: number;
+  y: number;
+  chord: ChordDef;
+  hitPcs: Set<number>;
+  defeated: boolean;
+  vy: number;
+}
+
+interface Fireball {
+  x: number;
+  y: number;
+  vx: number;
+}
+
+const CANVAS_W = 400;
+const CANVAS_H = 225;
+const GROUND_Y = 178;
+const MARIO_X = 48;
+const HIT_MIN_X = 72;
+const HIT_MAX_X = 290;
 
 export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   bleConnected,
@@ -276,151 +255,153 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
   onClose,
 }) => {
   const [selectedWorld, setSelectedWorld] = useState<1 | 2 | 3>(1);
-  const [stageIndex, setStageIndex] = useState<number>(0); // 0..14
+  const [stageIdx, setStageIdx] = useState(0);
   const [phase, setPhase] = useState<'select' | 'playing' | 'clear' | 'gameover'>('select');
+  const [showGuide, setShowGuide] = useState(true);
   const [lives, setLives] = useState(3);
-  const [combo, setCombo] = useState(0);
   const [defeatedCount, setDefeatedCount] = useState(0);
-  const [activeHintIds, setActiveHintIds] = useState<Set<string>>(new Set());
-  const [litKeyId, setLitKeyId] = useState<{ id: string; kind: 'ok' | 'miss' } | null>(null);
+  const [combo, setCombo] = useState(0);
+  const [litNotes, setLitNotes] = useState<Record<number, 'hit' | 'wrong' | 'press'>>({});
+  const [activeChord, setActiveChord] = useState<ChordDef | null>(null);
+  const [activeHitPcs, setActiveHitPcs] = useState<number[]>([]);
 
-  const stage: StageConfig = MARIO_STAGES[stageIndex] || MARIO_STAGES[0];
-  const stageRef = useRef(stage);
-  stageRef.current = stage;
-
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stage = MARIO_STAGES[stageIdx];
+  const stageRef = useRef<StageConfig>(stage);
   const phaseRef = useRef(phase);
-  phaseRef.current = phase;
-
-  const obstaclesRef = useRef<Obstacle[]>([]);
-  const fireballsRef = useRef<PlayerFireball[]>([]);
-  const spawnedCountRef = useRef(0);
-  const defeatedCountRef = useRef(0);
-  const nextObsIdRef = useRef(1);
-  const lastSpawnMsRef = useRef(0);
   const livesRef = useRef(3);
+  const defeatedCountRef = useRef(0);
+  const spawnedCountRef = useRef(0);
   const comboRef = useRef(0);
+  const enemiesRef = useRef<Enemy[]>([]);
+  const fireballsRef = useRef<Fireball[]>([]);
+  const enemyIdRef = useRef(1);
+  const lastSpawnRef = useRef(0);
   const marioYRef = useRef(GROUND_Y - 48);
   const marioVyRef = useRef(0);
   const scrollXRef = useRef(0);
   const bowserFlashRef = useRef(0);
   const bowserFallYRef = useRef(0);
   const shakeRef = useRef(0);
-  const lastMissMsRef = useRef(0);
+  const clearReportedRef = useRef(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const flashKey = useCallback((id: string, kind: 'ok' | 'miss') => {
-    setLitKeyId({ id, kind });
-    window.setTimeout(() => setLitKeyId(null), 180);
+  useEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  const flashNote = useCallback((midi: number, kind: 'hit' | 'wrong' | 'press') => {
+    setLitNotes((prev) => ({ ...prev, [midi]: kind }));
+    window.setTimeout(() => {
+      setLitNotes((prev) => {
+        if (prev[midi] !== kind) return prev;
+        const copy = { ...prev };
+        delete copy[midi];
+        return copy;
+      });
+    }, 240);
   }, []);
 
-  const startStageByIndex = useCallback((idx: number) => {
-    const safeIdx = Math.max(0, Math.min(MARIO_STAGES.length - 1, idx));
-    const target = MARIO_STAGES[safeIdx];
-    setStageIndex(safeIdx);
-    setSelectedWorld(target.world);
-    stageRef.current = target;
-    obstaclesRef.current = [];
-    fireballsRef.current = [];
-    spawnedCountRef.current = 0;
-    defeatedCountRef.current = 0;
-    lastSpawnMsRef.current = 0;
+  const syncNextChordHud = useCallback(() => {
+    const next = enemiesRef.current
+      .filter((e) => !e.defeated)
+      .sort((a, b) => a.x - b.x)[0];
+    if (next) {
+      setActiveChord(next.chord);
+      setActiveHitPcs(Array.from(next.hitPcs));
+    } else {
+      setActiveChord(null);
+      setActiveHitPcs([]);
+    }
+  }, []);
+
+  const startStage = useCallback((idx: number) => {
+    const st = MARIO_STAGES[idx];
+    setStageIdx(idx);
+    setSelectedWorld(st.world);
+    setShowGuide(st.defaultGuide);
+    stageRef.current = st;
     livesRef.current = 3;
+    defeatedCountRef.current = 0;
+    spawnedCountRef.current = 0;
     comboRef.current = 0;
+    enemiesRef.current = [];
+    fireballsRef.current = [];
     marioYRef.current = GROUND_Y - 48;
     marioVyRef.current = 0;
     bowserFlashRef.current = 0;
     bowserFallYRef.current = 0;
     shakeRef.current = 0;
+    clearReportedRef.current = false;
+    lastSpawnRef.current = performance.now() - st.spawnMs + 650;
 
     setLives(3);
-    setCombo(0);
     setDefeatedCount(0);
-    setActiveHintIds(new Set());
+    setCombo(0);
+    setActiveChord(null);
+    setActiveHitPcs([]);
     phaseRef.current = 'playing';
     setPhase('playing');
-    play8BitTone(60, 0.1);
+    play8BitEvent('stomp');
   }, []);
 
   const handleNoteInput = useCallback(
-    (rawMidi: number, forcedHand?: 'R' | 'L') => {
-      const st = stageRef.current;
+    (rawMidi: number, fromTouch: boolean) => {
       const pc = ((rawMidi % 12) + 12) % 12;
-      const hand: 'R' | 'L' = st.isTwoHand
-        ? forcedHand || (rawMidi < 60 ? 'L' : 'R')
-        : 'R';
-      const keyId = `${hand}:${pc}`;
+      // Map incoming note into 2-octave keyboard range (60..83) for visual highlight
+      let visualMidi = rawMidi;
+      while (visualMidi < 60) visualMidi += 12;
+      while (visualMidi > 83) visualMidi -= 12;
 
-      if (!bleConnected || forcedHand) {
-        play8BitTone(rawMidi, 0.14);
+      if (fromTouch || !bleConnected) {
+        playPreviewTone(visualMidi, 92, false);
       }
 
       if (phaseRef.current !== 'playing') {
-        flashKey(keyId, 'ok');
+        flashNote(visualMidi, 'press');
         return;
       }
 
-      const zoneMaxX = st.isBoss ? HIT_MAX_X + 55 : HIT_MAX_X + 22;
-      const inZone = obstaclesRef.current
-        .filter((o) => !o.defeated && o.x >= HIT_MIN_X - 20 && o.x <= zoneMaxX)
+      const st = stageRef.current;
+      const zMax = st.isBoss ? HIT_MAX_X + 25 : HIT_MAX_X;
+
+      // Closest active enemy inside the chord hit zone
+      const candidates = enemiesRef.current
+        .filter((e) => !e.defeated && e.x >= HIT_MIN_X - 18 && e.x <= zMax)
         .sort((a, b) => a.x - b.x);
 
-      const front = inZone[0];
-      if (!front) {
-        flashKey(keyId, 'miss');
-        const now = performance.now();
-        if (now - lastMissMsRef.current > 240) {
-          lastMissMsRef.current = now;
-          comboRef.current = 0;
-          livesRef.current -= 1;
-          shakeRef.current = 1;
-          setCombo(0);
-          setLives(Math.max(0, livesRef.current));
-          play8BitEvent('hurt');
-          if (livesRef.current <= 0) {
-            phaseRef.current = 'gameover';
-            setPhase('gameover');
-          }
-        }
+      const target = candidates[0];
+      if (!target) {
+        flashNote(visualMidi, 'press');
         return;
       }
 
-      const needsKey = front.keys.some((k) => k.id === keyId);
-      if (!needsKey) {
-        flashKey(keyId, 'miss');
-        const now = performance.now();
-        if (now - lastMissMsRef.current > 240) {
-          lastMissMsRef.current = now;
-          comboRef.current = 0;
-          livesRef.current -= 1;
-          shakeRef.current = 1;
-          setCombo(0);
-          setLives(Math.max(0, livesRef.current));
-          play8BitEvent('hurt');
-          if (livesRef.current <= 0) {
-            phaseRef.current = 'gameover';
-            setPhase('gameover');
-          }
-        }
+      if (!target.chord.pitchClasses.includes(pc)) {
+        flashNote(visualMidi, 'wrong');
         return;
       }
 
-      front.hitIds.add(keyId);
-      flashKey(keyId, 'ok');
+      // Valid chord tone hit!
+      target.hitPcs.add(pc);
+      flashNote(visualMidi, 'hit');
 
-      const allHit = front.keys.every((k) => front.hitIds.has(k.id));
-      if (allHit) {
-        front.defeated = true;
-        front.vy = -260;
-        marioVyRef.current = -430;
-        comboRef.current += 1;
+      // Check if all required pitch classes of the chord are completed
+      const allDone = target.chord.pitchClasses.every((reqPc) => target.hitPcs.has(reqPc));
+      if (allDone) {
+        target.defeated = true;
+        target.vy = -300;
+        marioVyRef.current = -400;
         defeatedCountRef.current += 1;
-        setCombo(comboRef.current);
+        comboRef.current += 1;
         setDefeatedCount(defeatedCountRef.current);
+        setCombo(comboRef.current);
 
         if (st.isBoss) {
-          fireballsRef.current.push({ x: MARIO_X + 36, y: GROUND_Y - 34, vx: 420 });
+          fireballsRef.current.push({ x: MARIO_X + 36, y: GROUND_Y - 28, vx: 420 });
           bowserFlashRef.current = 1;
-          shakeRef.current = 0.7;
           play8BitEvent('fire');
         } else {
           play8BitEvent('stomp');
@@ -430,20 +411,25 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
           phaseRef.current = 'clear';
           setPhase('clear');
           play8BitEvent(st.isBoss ? 'victory' : 'clear');
-          onClearStage(st.code);
+          if (!clearReportedRef.current) {
+            clearReportedRef.current = true;
+            onClearStage(st.code);
+          }
         }
       }
+
+      syncNextChordHud();
     },
-    [bleConnected, flashKey, onClearStage]
+    [bleConnected, flashNote, onClearStage, syncNextChordHud]
   );
 
   useEffect(() => {
     return subscribeNoteOn((note) => {
-      handleNoteInput(note);
+      handleNoteInput(note, false);
     });
-  }, [handleNoteInput, subscribeNoteOn]);
+  }, [subscribeNoteOn, handleNoteInput]);
 
-  // 60fps 8-bit Side-Scrolling Adventure Loop
+  // Main game loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -451,72 +437,80 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-
       const st = stageRef.current;
 
       if (phaseRef.current === 'playing') {
-        scrollXRef.current = (scrollXRef.current + st.speedPx * 0.6 * dt) % 400;
+        scrollXRef.current += st.speedPx * dt;
 
-        const activeAlive = obstaclesRef.current.filter((o) => !o.defeated).length;
-        const stillNeeded = st.totalEnemies - defeatedCountRef.current - activeAlive;
-        if (stillNeeded > 0 && now - lastSpawnMsRef.current >= st.spawnMs) {
-          lastSpawnMsRef.current = now;
-          const pat = st.patterns[spawnedCountRef.current % st.patterns.length];
+        // Spawn next chord enemy
+        const activeCount = enemiesRef.current.filter((e) => !e.defeated).length;
+        const maxConcurrent = st.isBoss ? 2 : 3;
+        if (
+          spawnedCountRef.current < st.totalEnemies &&
+          activeCount < maxConcurrent &&
+          now - lastSpawnRef.current >= st.spawnMs
+        ) {
+          lastSpawnRef.current = now;
           spawnedCountRef.current += 1;
-          obstaclesRef.current.push({
-            id: nextObsIdRef.current++,
-            x: st.isBoss ? CANVAS_W - 95 : CANVAS_W + 24,
-            y: pat.enemyKind === 'fireball' ? GROUND_Y - 36 : GROUND_Y - 30,
-            label: pat.label,
-            keys: pat.keys,
-            hitIds: new Set(),
-            enemyKind: pat.enemyKind,
+          const prevChord = enemiesRef.current[enemiesRef.current.length - 1]?.chord.symbol;
+          let chord = st.chords[Math.floor(Math.random() * st.chords.length)];
+          if (st.chords.length > 1 && chord.symbol === prevChord) {
+            chord = st.chords[Math.floor(Math.random() * st.chords.length)];
+          }
+          enemiesRef.current.push({
+            id: enemyIdRef.current++,
+            x: st.isBoss ? CANVAS_W - 88 : CANVAS_W + 24,
+            y: st.isBoss ? GROUND_Y - 34 : GROUND_Y - 30,
+            chord,
+            hitPcs: new Set(),
             defeated: false,
             vy: 0,
           });
+          syncNextChordHud();
         }
 
-        const nextObs: Obstacle[] = [];
-        for (const o of obstaclesRef.current) {
-          if (o.defeated) {
-            o.y += o.vy * dt;
-            o.vy += 880 * dt;
-            o.x += 90 * dt;
-            if (o.y < CANVAS_H + 40) nextObs.push(o);
+        // Move enemies
+        let damaged = false;
+        let hudChanged = false;
+        for (const e of enemiesRef.current) {
+          if (e.defeated) {
+            e.y += e.vy * dt;
+            e.vy += 900 * dt;
+            e.x += 55 * dt;
           } else {
-            o.x -= st.speedPx * dt;
-            if (o.x < MARIO_X + 12) {
-              comboRef.current = 0;
-              livesRef.current -= 1;
-              shakeRef.current = 1;
-              setCombo(0);
-              setLives(Math.max(0, livesRef.current));
-              play8BitEvent('hurt');
-              if (livesRef.current <= 0) {
-                phaseRef.current = 'gameover';
-                setPhase('gameover');
-              }
-            } else {
-              nextObs.push(o);
+            e.x -= st.speedPx * dt;
+            if (e.x < MARIO_X + 20) {
+              e.defeated = true;
+              e.y = CANVAS_H + 100;
+              damaged = true;
+              hudChanged = true;
             }
           }
         }
-        obstaclesRef.current = nextObs;
+        enemiesRef.current = enemiesRef.current.filter((e) => e.y < CANVAS_H + 60);
 
-        const front = obstaclesRef.current
-          .filter((o) => !o.defeated && o.x <= HIT_MAX_X + 55)
-          .sort((a, b) => a.x - b.x)[0];
-        const hint = new Set<string>();
-        if (front) {
-          for (const k of front.keys) {
-            if (!front.hitIds.has(k.id)) hint.add(k.id);
+        if (damaged) {
+          livesRef.current -= 1;
+          comboRef.current = 0;
+          shakeRef.current = 1;
+          setLives(Math.max(0, livesRef.current));
+          setCombo(0);
+          play8BitEvent('hurt');
+
+          if (livesRef.current <= 0) {
+            phaseRef.current = 'gameover';
+            setPhase('gameover');
+          } else if (spawnedCountRef.current >= st.totalEnemies) {
+            // Re-spawn so player can still defeat required totalEnemies
+            spawnedCountRef.current -= 1;
           }
         }
-        setActiveHintIds(hint);
-      }
 
-      if (phaseRef.current === 'clear' && st.isBoss) {
-        bowserFallYRef.current = Math.min(120, bowserFallYRef.current + 140 * dt);
+        if (hudChanged) {
+          syncNextChordHud();
+        }
+      } else if (phaseRef.current === 'clear' && st.isBoss) {
+        bowserFallYRef.current = Math.min(180, bowserFallYRef.current + 190 * dt);
       }
 
       if (marioYRef.current < GROUND_Y - 48 || marioVyRef.current !== 0) {
@@ -574,8 +568,7 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
           ctx.fillStyle = '#e5e7eb';
           ctx.fillRect(CANVAS_W - 18, GROUND_Y - 16, 4, 16);
         } else {
-          if (st.world === 3 && st.indexInWorld === 1) {
-            // Twinkling stars on World 3-1
+          if (st.world === 3) {
             ctx.fillStyle = '#fef08a';
             for (let i = 0; i < 14; i++) {
               const starX = (((i * 37 - sx * 0.5) % CANVAS_W) + CANVAS_W) % CANVAS_W;
@@ -584,8 +577,8 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
           } else if (st.code === '1-1' || st.code === '1-3') {
             ctx.fillStyle = 'rgba(255,255,255,0.88)';
             const cx1 = (((80 - sx * 0.4) % 440) + 440) % 440 - 40;
-            ctx.fillRect(cx1, 36, 44, 14);
-            ctx.fillRect(cx1 + 8, 26, 28, 12);
+            ctx.fillRect(cx1, 30, 44, 14);
+            ctx.fillRect(cx1 + 8, 20, 28, 12);
           }
           ctx.fillStyle = st.groundColor;
           ctx.fillRect(0, GROUND_Y, CANVAS_W, CANVAS_H - GROUND_Y);
@@ -598,15 +591,15 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
           }
         }
 
-        // Action Timing Zone highlight
-        const zMax = st.isBoss ? HIT_MAX_X + 35 : HIT_MAX_X;
-        ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
-        ctx.fillRect(HIT_MIN_X, 54, zMax - HIT_MIN_X, GROUND_Y - 54);
+        // Chord Timing Zone
+        const zMax = st.isBoss ? HIT_MAX_X + 25 : HIT_MAX_X;
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.13)';
+        ctx.fillRect(HIT_MIN_X, 46, zMax - HIT_MIN_X, GROUND_Y - 46);
         ctx.save();
         ctx.strokeStyle = '#34d399';
         ctx.setLineDash([5, 4]);
         ctx.lineWidth = 2;
-        ctx.strokeRect(HIT_MIN_X, 54, zMax - HIT_MIN_X, GROUND_Y - 54);
+        ctx.strokeRect(HIT_MIN_X, 46, zMax - HIT_MIN_X, GROUND_Y - 46);
         ctx.restore();
 
         if (st.isBoss) {
@@ -619,28 +612,29 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
 
           const hpRemain = Math.max(0, st.totalEnemies - defeatedCountRef.current);
           ctx.fillStyle = 'rgba(0,0,0,0.75)';
-          ctx.fillRect(CANVAS_W - 156, 12, 144, 22);
+          ctx.fillRect(CANVAS_W - 156, 10, 144, 22);
           ctx.fillStyle = st.world === 3 ? '#a855f7' : '#ef4444';
-          ctx.fillRect(CANVAS_W - 152, 16, Math.round((hpRemain / st.totalEnemies) * 136), 14);
+          ctx.fillRect(CANVAS_W - 152, 14, Math.round((hpRemain / st.totalEnemies) * 136), 14);
           ctx.fillStyle = '#ffffff';
           ctx.font = '900 10px monospace';
           ctx.textAlign = 'center';
           ctx.fillText(
             `${st.world === 3 ? '大魔王' : 'クッパ'} HP ${hpRemain}/${st.totalEnemies}`,
             CANVAS_W - 84,
-            26
+            24
           );
         } else if (phaseRef.current === 'clear') {
           ctx.fillStyle = '#e5e7eb';
-          ctx.fillRect(CANVAS_W - 60, 68, 5, GROUND_Y - 68);
+          ctx.fillRect(CANVAS_W - 60, 62, 5, GROUND_Y - 62);
           ctx.fillStyle = '#facc15';
           ctx.beginPath();
-          ctx.arc(CANVAS_W - 57.5, 65, 6, 0, Math.PI * 2);
+          ctx.arc(CANVAS_W - 57.5, 59, 6, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = '#22c55e';
-          ctx.fillRect(CANVAS_W - 92, 74, 32, 22);
+          ctx.fillRect(CANVAS_W - 92, 68, 32, 22);
         }
 
+        // Fireballs
         for (const fb of fireballsRef.current) {
           ctx.fillStyle = '#facc15';
           ctx.beginPath();
@@ -652,445 +646,491 @@ export const MarioAdventureGame: React.FC<MarioAdventureGameProps> = ({
           ctx.fill();
         }
 
-        for (const o of obstaclesRef.current) {
-          const inHit = !o.defeated && o.x >= HIT_MIN_X && o.x <= zMax + 20;
-          if (o.enemyKind === 'fireball') {
-            ctx.fillStyle = st.world === 3 ? '#c026d3' : '#f97316';
+        // Enemies + Chord Symbol Bubbles
+        for (const e of enemiesRef.current) {
+          if (e.chord.enemyKind === 'fireball') {
+            ctx.fillStyle = '#f97316';
             ctx.beginPath();
-            ctx.arc(o.x + 14, o.y + 12, 13, 0, Math.PI * 2);
+            ctx.arc(e.x + 14, e.y + 12, 13, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = '#fef08a';
+            ctx.fillStyle = '#fde047';
             ctx.beginPath();
-            ctx.arc(o.x + 10, o.y + 12, 7, 0, Math.PI * 2);
+            ctx.arc(e.x + 12, e.y + 12, 7, 0, Math.PI * 2);
             ctx.fill();
           } else {
             const spr =
-              o.enemyKind === 'goomba'
-                ? GOOMBA_SPRITE
-                : o.enemyKind === 'koopa'
-                  ? KOOPA_SPRITE
-                  : SPINY_SPRITE;
-            drawPixels(ctx, spr, o.x, o.y, 2.7);
+              e.chord.enemyKind === 'spiny'
+                ? SPINY
+                : e.chord.enemyKind === 'koopa'
+                  ? KOOPA
+                  : GOOMBA;
+            drawPixels(ctx, spr, e.x, e.y, 2.6);
           }
 
-          if (!o.defeated) {
-            const parts = o.keys.map((k) => (o.hitIds.has(k.id) ? `✓` : k.label));
-            const text = parts.join(' + ');
-            ctx.font = '900 10.5px sans-serif';
-            const tw = Math.max(40, ctx.measureText(text).width + 14);
-            const bx = o.x + 16 - tw / 2;
-            const by = o.y - 30;
-            ctx.fillStyle = inHit ? '#fef08a' : 'rgba(15,23,42,0.88)';
-            ctx.fillRect(bx, by, tw, 22);
-            ctx.strokeStyle = inHit ? '#10b981' : '#f59e0b';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(bx, by, tw, 22);
-            ctx.fillStyle = inHit ? '#0f172a' : '#ffffff';
+          if (!e.defeated) {
+            const inZone = e.x >= HIT_MIN_X - 18 && e.x <= zMax;
+            const boxW = Math.max(54, e.chord.symbol.length * 13 + 22);
+            const bx = e.x + 15 - boxW / 2;
+            const by = e.y - 42;
+
+            ctx.fillStyle = inZone ? 'rgba(16, 185, 129, 0.96)' : 'rgba(15, 23, 42, 0.92)';
+            ctx.fillRect(bx, by, boxW, 34);
+            ctx.strokeStyle = inZone ? '#fde047' : '#fbbf24';
+            ctx.lineWidth = inZone ? 2.5 : 1.5;
+            ctx.strokeRect(bx, by, boxW, 34);
+
+            // Big chord symbol
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 17px system-ui, sans-serif';
             ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(text, o.x + 16, by + 11);
+            ctx.fillText(e.chord.symbol, e.x + 15, by + 19);
+
+            // Progress dots for chord tones
+            const totalDots = e.chord.pitchClasses.length;
+            const dotGap = 9;
+            const startDotX = e.x + 15 - ((totalDots - 1) * dotGap) / 2;
+            for (let di = 0; di < totalDots; di++) {
+              const reqPc = e.chord.pitchClasses[di];
+              const isHit = e.hitPcs.has(reqPc);
+              ctx.fillStyle = isHit ? '#fde047' : 'rgba(255,255,255,0.35)';
+              ctx.beginPath();
+              ctx.arc(startDotX + di * dotGap, by + 28, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
 
-        const mSprite = marioYRef.current < GROUND_Y - 50 ? MARIO_JUMP : MARIO_RUN;
-        drawPixels(ctx, mSprite, MARIO_X, marioYRef.current, 3);
+        // Mario sprite
+        const jumping = marioYRef.current < GROUND_Y - 50;
+        drawPixels(ctx, jumping ? MARIO_JUMP : MARIO_RUN, MARIO_X, marioYRef.current, 3);
 
         ctx.restore();
       }
 
-      rafId = window.requestAnimationFrame(loop);
+      rafId = requestAnimationFrame(loop);
     };
 
-    rafId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(rafId);
-  }, []);
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [syncNextChordHud]);
 
-  const worldStages = MARIO_STAGES.filter((s) => s.world === selectedWorld);
+  const worldStages = useMemo(
+    () => MARIO_STAGES.filter((s) => s.world === selectedWorld),
+    [selectedWorld]
+  );
+
+  const guideNoteSet = useMemo(() => {
+    if (!showGuide || !activeChord) return new Set<number>();
+    return new Set(activeChord.notes);
+  }, [showGuide, activeChord]);
+
+  const hitPcSet = useMemo(() => new Set(activeHitPcs), [activeHitPcs]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2.5">
-      <div className="w-full max-w-md rounded-3xl bg-amber-50 border-2 border-amber-400 shadow-2xl overflow-hidden flex flex-col max-h-[95dvh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-xs p-2">
+      <div className="w-full max-w-md rounded-3xl bg-slate-900 border-2 border-amber-400/70 shadow-2xl overflow-hidden flex flex-col max-h-[96vh]">
         {/* Header */}
-        <div
-          className={`px-3.5 py-2.5 text-white flex items-center justify-between gap-2 ${
-            stage.world === 3
-              ? 'bg-gradient-to-r from-purple-700 via-rose-700 to-amber-600'
-              : stage.world === 2
-                ? 'bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600'
-                : 'bg-gradient-to-r from-rose-600 via-red-600 to-amber-500'
-          }`}
-        >
-          <div className="min-w-0">
-            <h2 className="text-sm font-black leading-tight truncate">
-              🏰 STAGE {stage.code} {stage.title}
-            </h2>
-            <div className="text-[10px] text-amber-100 truncate">{stage.subtitle}</div>
+        <div className="flex items-center justify-between px-3.5 py-2.5 bg-gradient-to-r from-red-600 via-rose-600 to-amber-600 text-white">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-lg">🎹</span>
+            <div className="min-w-0">
+              <div className="text-sm font-black leading-tight truncate">
+                マリオ・コード冒険！
+              </div>
+              <div className="text-[10px] text-amber-100 font-bold truncate">
+                {phase === 'select'
+                  ? `全15ステージ・クリア ${clearedCodes.length}/15`
+                  : `STAGE ${stage.code} ${stage.title}`}
+              </div>
+            </div>
           </div>
+
           <div className="flex items-center gap-1.5 shrink-0">
+            {phase === 'playing' && (
+              <button
+                type="button"
+                onClick={() => setShowGuide((g) => !g)}
+                className={`px-2 py-1 rounded-full text-[10px] font-black flex items-center gap-1 transition-all ${
+                  showGuide
+                    ? 'bg-amber-300 text-amber-950 shadow-xs'
+                    : 'bg-black/35 text-amber-100 border border-white/25'
+                }`}
+                title="押さえる鍵盤ガイドの表示切替"
+              >
+                <Lightbulb className="w-3 h-3" />
+                ガイド{showGuide ? 'ON' : 'OFF'}
+              </button>
+            )}
             <button
               type="button"
               onClick={onSwitchToCoinJump}
-              className="px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[10px] font-black"
+              className="px-2 py-1 rounded-full bg-amber-300/25 hover:bg-amber-300/35 text-[10px] font-black text-amber-100"
             >
-              🪙 コイン連打
+              🪙コイン
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-full bg-white/20 hover:bg-white/30"
+              className="p-1.5 rounded-full bg-black/25 hover:bg-black/40"
+              aria-label="閉じる"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* HUD */}
-        <div className="px-3 py-2 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold">
-          <div className="flex items-center gap-2.5">
-            <span className="text-amber-300 tabular-nums">
-              {stage.isBoss
-                ? `🔥 攻撃 ${defeatedCount}/${stage.totalEnemies}`
-                : `🚩 残り ${Math.max(0, stage.totalEnemies - defeatedCount)}体`}
-            </span>
-            {combo >= 2 && (
-              <span className="flex items-center gap-0.5 text-orange-400 tabular-nums">
-                <Flame className="w-3.5 h-3.5" />
-                {combo}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-slate-400">
-              制覇 {clearedCodes.length}/15
-            </span>
-            <div className="flex items-center gap-0.5">
-              {[0, 1, 2].map((i) => (
-                <Heart
-                  key={i}
-                  className={`w-4 h-4 ${
-                    i < lives ? 'text-rose-500 fill-rose-500' : 'text-slate-700'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 8-bit Stage Canvas */}
-        <div className="relative bg-slate-950">
-          <canvas
-            ref={canvasRef}
-            width={CANVAS_W}
-            height={CANVAS_H}
-            className="w-full h-auto block"
-            style={{ imageRendering: 'pixelated' }}
-          />
-
-          {/* World & Stage Select Overlay */}
-          {phase === 'select' && (
-            <div className="absolute inset-0 bg-slate-950/88 backdrop-blur-xs p-2.5 flex flex-col justify-between text-white overflow-y-auto">
-              {/* World 1 / 2 / 3 Tabs */}
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    { w: 1 as const, label: 'WORLD 1', sub: '白鍵・王道', active: 'bg-emerald-500 border-emerald-300 text-white' },
-                    { w: 2 as const, label: 'WORLD 2', sub: '黒鍵・高速', active: 'bg-amber-500 border-amber-300 text-amber-950' },
-                    { w: 3 as const, label: 'WORLD 3', sub: '最強・伝説', active: 'bg-rose-600 border-rose-300 text-white' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.w}
-                    type="button"
-                    onClick={() => {
-                      setSelectedWorld(tab.w);
-                      const firstInWorld = MARIO_STAGES.findIndex((s) => s.world === tab.w);
-                      if (firstInWorld >= 0) setStageIndex(firstInWorld);
-                    }}
-                    className={`rounded-xl py-1 px-1.5 border text-center transition-all ${
-                      selectedWorld === tab.w
-                        ? `${tab.active} font-black`
-                        : 'bg-slate-800/90 border-slate-700 text-slate-300 font-bold'
-                    }`}
-                  >
-                    <div className="text-[11px]">{tab.label}</div>
-                    <div className="text-[8.5px] opacity-85">{tab.sub}</div>
-                  </button>
-                ))}
-              </div>
-
-              {/* 5 Stages of Selected World */}
-              <div className="space-y-1 my-1.5">
-                {worldStages.map((s) => {
-                  const globalIdx = MARIO_STAGES.findIndex((m) => m.code === s.code);
-                  const selected = stageIndex === globalIdx;
-                  const isCleared = clearedCodes.includes(s.code);
-                  return (
-                    <button
-                      key={s.code}
-                      type="button"
-                      onClick={() => setStageIndex(globalIdx)}
-                      className={`w-full rounded-xl px-2.5 py-1.5 border text-left flex items-center justify-between transition-all ${
-                        selected
-                          ? s.isBoss
-                            ? 'bg-gradient-to-r from-rose-600 to-amber-500 border-amber-200 text-white'
-                            : 'bg-amber-400 border-amber-200 text-amber-950'
-                          : 'bg-slate-800/90 border-slate-700 text-slate-200'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-black truncate">
-                          {s.isBoss ? '👑 ' : ''}{s.code} {s.title}
-                        </div>
-                        <div className="text-[9.5px] opacity-85 truncate">{s.subtitle}</div>
-                      </div>
-                      <span className="text-[10px] font-black shrink-0 ml-2">
-                        {isCleared ? '✅ クリア' : '挑戦'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => startStageByIndex(stageIndex)}
-                className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-md active:scale-95"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                STAGE {stage.code} をスタート！
-              </button>
-            </div>
-          )}
-
-          {/* Stage Clear Overlay */}
-          {phase === 'clear' && (
-            <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
-              <div className="text-lg font-black text-amber-300 flex items-center gap-1.5">
-                <Trophy className="w-5 h-5 text-amber-400" />
-                {stage.code === '3-5'
-                  ? '👑 大魔王クッパ完全撃破！！'
-                  : stage.isBoss
-                    ? `🔥 WORLD ${stage.world} クッパ撃破！`
-                    : `🏁 STAGE ${stage.code} クリア！`}
-              </div>
-              <p className="text-xs text-slate-200">
-                {stage.code === '3-5'
-                  ? '全3ワールド・最強クッパを制覇した伝説のピアニストだ🎉'
-                  : 'ナイス演奏！次のステージへ進もう！'}
-              </p>
-              <div className="flex gap-2">
-                {stageIndex < MARIO_STAGES.length - 1 && (
-                  <button
-                    type="button"
-                    onClick={() => startStageByIndex(stageIndex + 1)}
-                    className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-black active:scale-95"
-                  >
-                    次の {MARIO_STAGES[stageIndex + 1].code} へ ▶
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setPhase('select')}
-                  className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold active:scale-95"
-                >
-                  ステージ選択
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Game Over Overlay */}
-          {phase === 'gameover' && (
-            <div className="absolute inset-0 bg-slate-950/82 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
-              <div className="text-xl font-black text-rose-400">💥 やられちゃった…</div>
-              <p className="text-xs text-slate-200">
-                緑の枠に敵が入ったタイミングで、光る鍵盤を弾こう！
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => startStageByIndex(stageIndex)}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black flex items-center gap-1.5 active:scale-95"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  もういちど挑戦
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPhase('select')}
-                  className="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold active:scale-95"
-                >
-                  ステージ選択
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Onscreen Keyboard (Supports Black Keys & Two-Hand Split!) */}
-        {stage.isTwoHand ? (
-          <div className="bg-stone-900 p-1.5 space-y-1 select-none touch-manipulation">
-            <div className="flex gap-1.5 h-24">
-              {/* Left Hand Keys */}
-              <div className="grid grid-cols-6 gap-[2px] w-[42%] h-full">
-                {LEFT_HAND_KEYS.map((k) => {
-                  const kid = `L:${k.pc}`;
-                  const hint = activeHintIds.has(kid);
-                  const lit = litKeyId?.id === kid ? litKeyId.kind : null;
-                  return (
-                    <button
-                      key={kid}
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        handleNoteInput(k.midi, 'L');
-                      }}
-                      className={`h-full rounded-b-lg flex flex-col items-center justify-end pb-1.5 font-black text-[8px] border-b-4 transition-all ${
-                        lit === 'miss'
-                          ? 'bg-rose-400 border-rose-600 text-white'
-                          : lit === 'ok'
-                            ? 'bg-emerald-300 border-emerald-500 text-emerald-950'
-                            : hint
-                              ? 'bg-sky-300 border-sky-500 text-sky-950 ring-2 ring-sky-400'
-                              : 'bg-sky-50 border-sky-200 text-sky-900'
-                      }`}
-                    >
-                      {k.label.replace('左', '')}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right Hand Keys (with Black Keys Overlay when stage.hasBlackKeys!) */}
-              <div className="relative flex-1 h-full">
-                <div className="grid grid-cols-7 gap-[2px] h-full">
-                  {RIGHT_HAND_WHITE.map((k) => {
-                    const kid = `R:${k.pc}`;
-                    const hint = activeHintIds.has(kid);
-                    const lit = litKeyId?.id === kid ? litKeyId.kind : null;
-                    return (
-                      <button
-                        key={kid}
-                        type="button"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          handleNoteInput(k.midi, 'R');
-                        }}
-                        className={`h-full rounded-b-lg flex flex-col items-center justify-end pb-1.5 font-black text-[8.5px] border-b-4 transition-all ${
-                          lit === 'miss'
-                            ? 'bg-rose-400 border-rose-600 text-white'
-                            : lit === 'ok'
-                              ? 'bg-emerald-300 border-emerald-500 text-emerald-950'
-                              : hint
-                                ? 'bg-amber-300 border-amber-500 text-amber-950 ring-2 ring-amber-400'
-                                : 'bg-white border-stone-300 text-stone-700'
-                        }`}
-                      >
-                        {k.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {stage.hasBlackKeys &&
-                  RIGHT_HAND_BLACK.map((bk) => {
-                    const kid = `R:${bk.pc}`;
-                    const hint = activeHintIds.has(kid);
-                    const lit = litKeyId?.id === kid ? litKeyId.kind : null;
-                    const leftPct = ((bk.afterIdx + 1) / 7) * 100;
-                    return (
-                      <button
-                        key={kid}
-                        type="button"
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          handleNoteInput(bk.midi, 'R');
-                        }}
-                        style={{ left: `calc(${leftPct}% - 5.5%)`, width: '11%' }}
-                        className={`absolute top-0 h-[56%] rounded-b-md border border-stone-700 z-10 flex items-end justify-center pb-0.5 text-[7px] font-black transition-all ${
-                          lit === 'miss'
-                            ? 'bg-rose-500 text-white'
-                            : lit === 'ok'
-                              ? 'bg-emerald-400 text-emerald-950'
-                              : hint
-                                ? 'bg-amber-400 text-amber-950 ring-2 ring-amber-300'
-                                : 'bg-stone-900 text-stone-200'
-                        }`}
-                      >
-                        {bk.label}
-                      </button>
-                    );
-                  })}
-              </div>
-            </div>
-            <div className="flex justify-between text-[9px] font-bold px-1">
-              <span className="text-sky-300">◀ 左手（中央ド未満）</span>
-              <span className="text-amber-300">右手（中央ド以上） ▶</span>
-            </div>
-          </div>
-        ) : (
-          <div className="relative h-28 bg-stone-800 p-1 select-none touch-manipulation">
-            <div className="grid grid-cols-8 gap-[2px] h-full">
-              {SINGLE_WHITE_KEYS.map((k) => {
-                const kid = `R:${k.pc}`;
-                const hint = activeHintIds.has(kid);
-                const lit = litKeyId?.id === kid ? litKeyId.kind : null;
+        {/* STAGE SELECT */}
+        {phase === 'select' && (
+          <div className="p-3.5 space-y-2.5 overflow-y-auto">
+            {/* World Tabs */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {([1, 2, 3] as const).map((w) => {
+                const wStages = MARIO_STAGES.filter((s) => s.world === w);
+                const wCleared = wStages.filter((s) => clearedCodes.includes(s.code)).length;
+                const active = selectedWorld === w;
+                const label =
+                  w === 1 ? 'W1 基本M/m' : w === 2 ? 'W2 黒鍵＆7th' : 'W3 ガイドOFF';
                 return (
                   <button
-                    key={k.midi}
+                    key={w}
                     type="button"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      handleNoteInput(k.midi, 'R');
-                    }}
-                    className={`h-full rounded-b-xl flex flex-col items-center justify-end pb-1.5 transition-all font-black text-xs border-b-4 ${
-                      lit === 'miss'
-                        ? 'bg-rose-400 border-rose-600 text-white scale-95'
-                        : lit === 'ok'
-                          ? 'bg-emerald-300 border-emerald-500 text-emerald-950 scale-95'
-                          : hint
-                            ? 'bg-amber-300 border-amber-500 text-amber-950 ring-2 ring-amber-400'
-                            : 'bg-white border-stone-300 text-stone-700'
+                    onClick={() => setSelectedWorld(w)}
+                    className={`rounded-xl py-2 px-1.5 text-center border transition-all ${
+                      active
+                        ? w === 3
+                          ? 'bg-purple-600 text-white border-purple-300 shadow-sm'
+                          : w === 2
+                            ? 'bg-amber-600 text-white border-amber-300 shadow-sm'
+                            : 'bg-emerald-600 text-white border-emerald-300 shadow-sm'
+                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
                     }`}
                   >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full mb-1"
-                      style={{ backgroundColor: k.color }}
-                    />
-                    <span>{k.label}</span>
+                    <div className="text-[11px] font-black leading-tight">{label}</div>
+                    <div className="text-[10px] opacity-85 mt-0.5 tabular-nums">
+                      {wCleared}/5 クリア
+                    </div>
                   </button>
                 );
               })}
             </div>
 
-            {SINGLE_BLACK_KEYS.map((bk) => {
-              const kid = `R:${bk.pc}`;
-              const hint = activeHintIds.has(kid);
-              const lit = litKeyId?.id === kid ? litKeyId.kind : null;
-              return (
-                <button
-                  key={bk.midi}
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    handleNoteInput(bk.midi, 'R');
-                  }}
-                  style={{ left: `calc(${bk.xRatio * 100}% - 4.4%)`, width: '8.8%' }}
-                  className={`absolute top-1 h-[56%] rounded-b-lg border border-stone-700 z-10 flex items-end justify-center pb-1 text-[8px] font-black transition-all ${
-                    lit === 'miss'
-                      ? 'bg-rose-500 text-white scale-95'
-                      : lit === 'ok'
-                        ? 'bg-emerald-400 text-emerald-950 scale-95'
-                        : hint
-                          ? 'bg-amber-400 text-amber-950 ring-2 ring-amber-300'
-                          : 'bg-stone-900 text-stone-200'
-                  }`}
-                >
-                  {stage.hasBlackKeys ? bk.label : ''}
-                </button>
-              );
-            })}
+            <div className="rounded-xl bg-slate-800/80 border border-slate-700 px-3 py-2 text-[11px] text-amber-100 leading-relaxed">
+              {selectedWorld === 1 &&
+                '🌱 WORLD 1：まずはメジャー(C/F/G)とマイナー(Am/Dm/Em)から！2オクターブ鍵盤に押さえる位置が光るので安心して覚えられます。'}
+              {selectedWorld === 2 &&
+                '🔥 WORLD 2：黒鍵メジャー＆マイナー、さらに 7th / M7 / m7 に挑戦！2-5ボスはガイドOFFで腕試し！'}
+              {selectedWorld === 3 &&
+                '👑 WORLD 3：鍵盤ガイドOFF！コード名（C・Am・G7など）を見た瞬間に弾いて大魔王クッパを倒そう！（いつでもガイドONに切替可）'}
+            </div>
+
+            <div className="space-y-1.5">
+              {worldStages.map((s) => {
+                const globalIdx = MARIO_STAGES.findIndex((x) => x.code === s.code);
+                const cleared = clearedCodes.includes(s.code);
+                return (
+                  <button
+                    key={s.code}
+                    type="button"
+                    onClick={() => startStage(globalIdx)}
+                    className={`w-full rounded-2xl p-2.5 border text-left flex items-center justify-between gap-2 transition-all active:scale-[0.98] ${
+                      s.isBoss
+                        ? 'bg-gradient-to-r from-rose-950 via-red-900 to-amber-900 border-amber-400/80 text-white'
+                        : 'bg-slate-800/90 hover:bg-slate-700/90 border-slate-700 text-white'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-1.5 py-0.5 rounded bg-black/40 text-amber-300 text-[10px] font-black">
+                          {s.code}
+                        </span>
+                        <span className="text-xs font-black truncate">{s.title}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
+                            s.defaultGuide
+                              ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                              : 'bg-purple-500/25 text-purple-200 border border-purple-400/40'
+                          }`}
+                        >
+                          {s.defaultGuide ? '💡ガイド付' : '⚡ガイドOFF'}
+                        </span>
+                        {cleared && (
+                          <span className="text-[10px] font-black text-amber-300">★クリア</span>
+                        )}
+                      </div>
+                      <div className="text-[10.5px] text-slate-300 mt-0.5 truncate">
+                        {s.subtitle}
+                      </div>
+                    </div>
+                    <span className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-400 text-amber-950 text-[11px] font-black flex items-center gap-1">
+                      <Play className="w-3 h-3 fill-current" />
+                      開始
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        )}
+
+        {/* PLAYING / CLEAR / GAMEOVER */}
+        {phase !== 'select' && (
+          <>
+            {/* Status Bar */}
+            <div className="grid grid-cols-3 gap-1 px-3 py-1.5 bg-slate-950/80 border-b border-slate-800 text-center">
+              <div className="flex items-center justify-center gap-1">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Heart
+                    key={i}
+                    className={`w-4 h-4 ${
+                      i < lives ? 'text-rose-500 fill-rose-500' : 'text-slate-700'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="text-[11px] font-black text-amber-300 tabular-nums">
+                {stage.isBoss
+                  ? `ボスHP ${Math.max(0, stage.totalEnemies - defeatedCount)}/${stage.totalEnemies}`
+                  : `あと ${Math.max(0, stage.totalEnemies - defeatedCount)}体`}
+              </div>
+              <div className="flex items-center justify-center gap-1 text-[11px] font-black text-orange-300 tabular-nums">
+                <Flame className="w-3.5 h-3.5 text-orange-400" />
+                {combo}コンボ
+              </div>
+            </div>
+
+            {/* Canvas */}
+            <div className="relative bg-slate-950">
+              <canvas
+                ref={canvasRef}
+                width={CANVAS_W}
+                height={CANVAS_H}
+                className="w-full h-auto block"
+              />
+
+              {/* Clear Overlay */}
+              {phase === 'clear' && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 backdrop-blur-[2px] p-4 text-center">
+                  <Trophy className="w-10 h-10 text-amber-300 mb-1" />
+                  <div className="text-lg font-black text-amber-300">
+                    {stage.code === '3-5'
+                      ? '👑 大魔王クッパ完全撃破！！'
+                      : stage.isBoss
+                        ? `🔥 WORLD ${stage.world} ボス撃破！`
+                        : `🎉 STAGE ${stage.code} クリア！`}
+                  </div>
+                  <div className="text-xs text-slate-200 mt-1">
+                    {stage.subtitle} をマスターしたよ！
+                  </div>
+                  <div className="flex gap-2 mt-3">
+                    {stageIdx + 1 < MARIO_STAGES.length && (
+                      <button
+                        type="button"
+                        onClick={() => startStage(stageIdx + 1)}
+                        className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black shadow-md"
+                      >
+                        次のステージ ({MARIO_STAGES[stageIdx + 1].code}) →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPhase('select')}
+                      className="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold"
+                    >
+                      ステージ選択
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Game Over Overlay */}
+              {phase === 'gameover' && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 backdrop-blur-[2px] p-4 text-center">
+                  <div className="text-lg font-black text-rose-400">💥 ざんねん！</div>
+                  <div className="text-xs text-slate-300 mt-1">
+                    ガイドONで押さえる位置を確認しながら再挑戦しよう！
+                  </div>
+                  <div className="flex gap-2 mt-3">
+                    <button
+                      type="button"
+                      onClick={() => startStage(stageIdx)}
+                      className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-black flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      もういちど
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhase('select')}
+                      className="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold"
+                    >
+                      ステージ選択
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Next Chord HUD Bar */}
+            <div className="px-3 py-2 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2">
+              {activeChord ? (
+                <>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="px-2.5 py-1 rounded-xl bg-amber-400 text-amber-950 text-base font-black leading-none shadow-xs">
+                      {activeChord.symbol}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-slate-400 leading-tight">
+                        {activeChord.typeLabel}（{activeChord.pitchClasses.length}音）
+                      </div>
+                      {showGuide ? (
+                        <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                          {activeChord.noteNames.map((name, idx) => {
+                            const pc = ((activeChord.notes[idx] % 12) + 12) % 12;
+                            const isHit = hitPcSet.has(pc);
+                            return (
+                              <span
+                                key={`${name}-${idx}`}
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-black transition-colors ${
+                                  isHit
+                                    ? 'bg-emerald-500 text-white'
+                                    : 'bg-amber-500/20 text-amber-200 border border-amber-400/40'
+                                }`}
+                              >
+                                {name}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] font-black text-purple-300 mt-0.5">
+                          ⚡ コード名を見て弾こう！（転回形・別オクターブOK）
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="text-[11px] font-bold text-slate-400">
+                  次のコードが近づいています...
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setPhase('select')}
+                className="shrink-0 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300"
+              >
+                一覧へ
+              </button>
+            </div>
+
+            {/* 2-Octave Piano Keyboard (C4..B5: 14 white keys + 10 black keys) */}
+            <div className="px-2 pt-1.5 pb-2.5 bg-slate-950 border-t border-slate-800 select-none touch-none">
+              <div className="flex items-center justify-between text-[9.5px] text-slate-400 px-1 mb-1">
+                <span>2オクターブ鍵盤 (C4〜B5)</span>
+                <span>
+                  {bleConnected
+                    ? '🎹 PX-S1100 どのオクターブでも判定OK'
+                    : '👆 鍵盤タップでも和音テストOK'}
+                </span>
+              </div>
+
+              <div className="relative h-24 w-full">
+                {/* White Keys (14) */}
+                <div
+                  className="grid h-full gap-[1px]"
+                  style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}
+                >
+                  {WHITE_KEYS_2OCT.map((wk) => {
+                    const isGuide = guideNoteSet.has(wk.midi);
+                    const isDone = isGuide && hitPcSet.has(wk.pc);
+                    const flash = litNotes[wk.midi];
+
+                    let bgClass = 'bg-white text-slate-700 hover:bg-slate-100';
+                    if (flash === 'hit' || isDone) {
+                      bgClass = 'bg-emerald-400 text-emerald-950 ring-2 ring-emerald-200';
+                    } else if (flash === 'wrong') {
+                      bgClass = 'bg-rose-400 text-white';
+                    } else if (flash === 'press') {
+                      bgClass = 'bg-sky-200 text-sky-950';
+                    } else if (isGuide) {
+                      bgClass =
+                        'bg-amber-200 text-amber-950 ring-2 ring-amber-400 shadow-[inset_0_-4px_0_rgba(245,158,11,0.5)]';
+                    }
+
+                    return (
+                      <button
+                        key={wk.midi}
+                        type="button"
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          handleNoteInput(wk.midi, true);
+                        }}
+                        className={`relative rounded-b-md border border-slate-400/70 flex flex-col items-center justify-end pb-1 transition-colors ${bgClass}`}
+                      >
+                        {isGuide && !isDone && (
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse mb-1 shadow-xs" />
+                        )}
+                        {isDone && (
+                          <span className="text-[9px] font-black text-emerald-950 mb-0.5">✓</span>
+                        )}
+                        <span className="text-[8.5px] font-black leading-none">{wk.label}</span>
+                        {wk.octTag && (
+                          <span className="text-[7px] font-bold opacity-60 leading-none mt-0.5">
+                            {wk.octTag}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Black Keys (10) */}
+                {BLACK_KEYS_2OCT.map((bk) => {
+                  const isGuide = guideNoteSet.has(bk.midi);
+                  const isDone = isGuide && hitPcSet.has(bk.pc);
+                  const flash = litNotes[bk.midi];
+                  const leftPct = ((bk.whiteIndexAfter + 1) / 14) * 100;
+
+                  let bgClass = 'bg-slate-900 text-slate-300 border-slate-700';
+                  if (flash === 'hit' || isDone) {
+                    bgClass = 'bg-emerald-500 text-white border-emerald-200 ring-2 ring-emerald-300';
+                  } else if (flash === 'wrong') {
+                    bgClass = 'bg-rose-500 text-white border-rose-200';
+                  } else if (flash === 'press') {
+                    bgClass = 'bg-sky-500 text-white border-sky-200';
+                  } else if (isGuide) {
+                    bgClass =
+                      'bg-amber-500 text-amber-950 border-amber-200 ring-2 ring-amber-300 shadow-md';
+                  }
+
+                  return (
+                    <button
+                      key={bk.midi}
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        handleNoteInput(bk.midi, true);
+                      }}
+                      style={{
+                        left: `${leftPct}%`,
+                        width: '5.2%',
+                        transform: 'translateX(-50%)',
+                      }}
+                      className={`absolute top-0 h-[58%] z-10 rounded-b-md border flex flex-col items-center justify-end pb-1 transition-colors ${bgClass}`}
+                    >
+                      {isGuide && !isDone && (
+                        <span className="w-2 h-2 rounded-full bg-yellow-100 animate-pulse mb-0.5" />
+                      )}
+                      {isGuide && (
+                        <span className="text-[7px] font-black leading-none">{bk.label}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
         )}
       </div>
     </div>

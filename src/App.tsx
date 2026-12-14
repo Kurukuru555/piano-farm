@@ -126,7 +126,7 @@ export default function App() {
                   </div>
                   <div className="text-xs font-black mt-1">ぴあのポン！</div>
                   <div className="text-[9.5px] text-indigo-100 leading-tight mt-0.5">
-                    おんぷ玉＆🥁GMドラム
+                    全16曲・練習・🥁ドラム
                   </div>
                 </button>
 
@@ -146,9 +146,9 @@ export default function App() {
                         : `STAGE ${farm.state.marioClearedCodes.length}/15`}
                     </span>
                   </div>
-                  <div className="text-xs font-black mt-1">マリオ冒険！</div>
+                  <div className="text-xs font-black mt-1">マリオ・コード冒険</div>
                   <div className="text-[9.5px] text-amber-100 leading-tight mt-0.5">
-                    15ステージ＆コイン連打
+                    コード学習15面＆🪙コイン
                   </div>
                 </button>
               </div>

@@ -1,13 +1,9 @@
-export interface TargetKey {
-  id: string; // e.g. 'R:0' or 'L:0' (hand:pitchClass 0..11)
-  hand: 'R' | 'L';
-  pc: number; // 0=C, 1=C#, 2=D, 3=D#, 4=E, 5=F, 6=F#, 7=G, 8=G#, 9=A, 10=Bb, 11=B
-  label: string;
-}
-
-export interface WavePattern {
-  label: string;
-  keys: TargetKey[];
+export interface ChordDef {
+  symbol: string; // e.g. 'C', 'Am', 'G7', 'FM7'
+  typeLabel: string; // e.g. 'メジャー', 'マイナー', 'セブンス'
+  notes: number[]; // Exact MIDI notes within C4(60)..B5(83) for 2-octave keyboard guide
+  noteNames: string[]; // Japanese solfege labels matching `notes`
+  pitchClasses: number[]; // Unique pitch classes (0..11) for octave/inversion-agnostic matching
   enemyKind: 'goomba' | 'koopa' | 'spiny' | 'fireball';
 }
 
@@ -17,8 +13,7 @@ export interface StageConfig {
   code: string; // '1-1' .. '3-5'
   title: string;
   subtitle: string;
-  hasBlackKeys: boolean;
-  isTwoHand: boolean;
+  defaultGuide: boolean; // true = highlight keys on 2-octave keyboard by default
   isBoss: boolean;
   totalEnemies: number;
   speedPx: number;
@@ -27,89 +22,138 @@ export interface StageConfig {
   skyBottom: string;
   groundColor: string;
   brickStroke: string;
-  patterns: WavePattern[];
+  chords: ChordDef[];
 }
 
-const RK = (pc: number, label: string): TargetKey => ({ id: `R:${pc}`, hand: 'R', pc, label });
-const LK = (pc: number, label: string): TargetKey => ({ id: `L:${pc}`, hand: 'L', pc, label });
+const NOTE_JA: Record<number, string> = {
+  0: 'ド',
+  1: 'ド#',
+  2: 'レ',
+  3: 'ミ♭',
+  4: 'ミ',
+  5: 'ファ',
+  6: 'ファ#',
+  7: 'ソ',
+  8: 'ソ#',
+  9: 'ラ',
+  10: 'シ♭',
+  11: 'シ',
+};
+
+function makeChord(
+  symbol: string,
+  typeLabel: string,
+  notes: number[],
+  enemyKind: ChordDef['enemyKind']
+): ChordDef {
+  const pitchClasses = Array.from(new Set(notes.map((n) => ((n % 12) + 12) % 12)));
+  const noteNames = notes.map((n) => NOTE_JA[((n % 12) + 12) % 12]);
+  return {
+    symbol,
+    typeLabel,
+    notes,
+    noteNames,
+    pitchClasses,
+    enemyKind,
+  };
+}
+
+// --- Chord Library (all fit cleanly in C4=60 .. B5=83, 2 octaves) ---
+const C_MAJ = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('C', 'メジャー', [60, 64, 67], k);
+const F_MAJ = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('F', 'メジャー', [65, 69, 72], k);
+const G_MAJ = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('G', 'メジャー', [67, 71, 74], k);
+const D_MAJ = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('D', 'メジャー', [62, 66, 69], k);
+const E_MAJ = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('E', 'メジャー', [64, 68, 71], k);
+const A_MAJ = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('A', 'メジャー', [69, 73, 76], k);
+const B_MAJ = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('B', 'メジャー', [71, 75, 78], k);
+const Bb_MAJ = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('B♭', 'メジャー', [70, 74, 77], k);
+const Eb_MAJ = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('E♭', 'メジャー', [63, 67, 70], k);
+const Ab_MAJ = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('A♭', 'メジャー', [68, 72, 75], k);
+
+const Am = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('Am', 'マイナー', [69, 72, 76], k);
+const Dm = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('Dm', 'マイナー', [62, 65, 69], k);
+const Em = (k: ChordDef['enemyKind'] = 'goomba') => makeChord('Em', 'マイナー', [64, 67, 71], k);
+const Bm = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Bm', 'マイナー', [71, 74, 78], k);
+const Cm = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Cm', 'マイナー', [60, 63, 67], k);
+const Fm = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Fm', 'マイナー', [65, 68, 72], k);
+const Gm = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Gm', 'マイナー', [67, 70, 74], k);
+const Fsm = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('F#m', 'マイナー', [66, 69, 73], k);
+const Csm = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('C#m', 'マイナー', [61, 64, 68], k);
+
+const G7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('G7', 'セブンス', [67, 71, 74, 77], k);
+const C7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('C7', 'セブンス', [60, 64, 67, 70], k);
+const D7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('D7', 'セブンス', [62, 66, 69, 72], k);
+const E7 = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('E7', 'セブンス', [64, 68, 71, 74], k);
+const A7 = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('A7', 'セブンス', [69, 73, 76, 79], k);
+
+const CM7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('CM7', 'メジャー7th', [60, 64, 67, 71], k);
+const FM7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('FM7', 'メジャー7th', [65, 69, 72, 76], k);
+const Am7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Am7', 'マイナー7th', [69, 72, 76, 79], k);
+const Dm7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Dm7', 'マイナー7th', [62, 65, 69, 72], k);
+const Em7 = (k: ChordDef['enemyKind'] = 'koopa') => makeChord('Em7', 'マイナー7th', [64, 67, 71, 74], k);
+
+const Csus4 = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('Csus4', 'サスフォー', [60, 65, 67], k);
+const Gsus4 = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('Gsus4', 'サスフォー', [67, 72, 74], k);
+const Bm7b5 = (k: ChordDef['enemyKind'] = 'spiny') => makeChord('Bm7♭5', 'ハーフディミニッシュ', [71, 74, 77, 81], k);
 
 export const MARIO_STAGES: StageConfig[] = [
-  // ==================== WORLD 1 (1-1 〜 1-5): 白鍵・王道 ====================
+  // ==================== WORLD 1 (1-1 〜 1-5): メジャー＆マイナー基本（ガイド表示ON） ====================
   {
     world: 1,
     indexInWorld: 1,
     code: '1-1',
     title: 'みどりの草原',
-    subtitle: '白鍵単音・ゆっくり',
-    hasBlackKeys: false,
-    isTwoHand: false,
+    subtitle: '白鍵メジャー入門 (C・F・G)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 10,
-    speedPx: 88,
-    spawnMs: 2150,
+    totalEnemies: 9,
+    speedPx: 66,
+    spawnMs: 2800,
     skyTop: '#5c94fc',
     skyBottom: '#93c5fd',
     groundColor: '#c84c0c',
     brickStroke: '#451a03',
-    patterns: [
-      { label: 'ド', keys: [RK(0, 'ド')], enemyKind: 'goomba' },
-      { label: 'レ', keys: [RK(2, 'レ')], enemyKind: 'goomba' },
-      { label: 'ミ', keys: [RK(4, 'ミ')], enemyKind: 'goomba' },
-      { label: 'ファ', keys: [RK(5, 'ファ')], enemyKind: 'goomba' },
-      { label: 'ソ', keys: [RK(7, 'ソ')], enemyKind: 'goomba' },
-      { label: 'ラ', keys: [RK(9, 'ラ')], enemyKind: 'goomba' },
-      { label: 'シ', keys: [RK(11, 'シ')], enemyKind: 'goomba' },
-    ],
+    chords: [C_MAJ('goomba'), F_MAJ('goomba'), G_MAJ('goomba')],
   },
   {
     world: 1,
     indexInWorld: 2,
     code: '1-2',
     title: 'ちかの洞窟',
-    subtitle: '白鍵単音・リズム加速',
-    hasBlackKeys: false,
-    isTwoHand: false,
+    subtitle: '白鍵マイナー入門 (Am・Dm・Em)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 12,
-    speedPx: 118,
-    spawnMs: 1650,
+    totalEnemies: 9,
+    speedPx: 70,
+    spawnMs: 2700,
     skyTop: '#020617',
     skyBottom: '#0f172a',
     groundColor: '#1d4ed8',
     brickStroke: '#1e3a8a',
-    patterns: [
-      { label: 'ド', keys: [RK(0, 'ド')], enemyKind: 'koopa' },
-      { label: 'ミ', keys: [RK(4, 'ミ')], enemyKind: 'goomba' },
-      { label: 'ソ', keys: [RK(7, 'ソ')], enemyKind: 'koopa' },
-      { label: 'レ', keys: [RK(2, 'レ')], enemyKind: 'goomba' },
-      { label: 'ファ', keys: [RK(5, 'ファ')], enemyKind: 'koopa' },
-      { label: 'ラ', keys: [RK(9, 'ラ')], enemyKind: 'goomba' },
-      { label: 'シ', keys: [RK(11, 'シ')], enemyKind: 'koopa' },
-    ],
+    chords: [Am('koopa'), Dm('goomba'), Em('koopa')],
   },
   {
     world: 1,
     indexInWorld: 3,
     code: '1-3',
     title: 'おおぞら雲ステージ',
-    subtitle: '白鍵2音和音',
-    hasBlackKeys: false,
-    isTwoHand: false,
+    subtitle: '白鍵メジャー＆マイナー6種',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 11,
-    speedPx: 96,
-    spawnMs: 2250,
+    totalEnemies: 10,
+    speedPx: 76,
+    spawnMs: 2550,
     skyTop: '#38bdf8',
     skyBottom: '#e0f2fe',
     groundColor: '#f59e0b',
     brickStroke: '#92400e',
-    patterns: [
-      { label: 'ド+ミ', keys: [RK(0, 'ド'), RK(4, 'ミ')], enemyKind: 'koopa' },
-      { label: 'レ+ファ', keys: [RK(2, 'レ'), RK(5, 'ファ')], enemyKind: 'koopa' },
-      { label: 'ミ+ソ', keys: [RK(4, 'ミ'), RK(7, 'ソ')], enemyKind: 'koopa' },
-      { label: 'ファ+ラ', keys: [RK(5, 'ファ'), RK(9, 'ラ')], enemyKind: 'koopa' },
-      { label: 'ソ+シ', keys: [RK(7, 'ソ'), RK(11, 'シ')], enemyKind: 'koopa' },
-      { label: 'ド+ソ', keys: [RK(0, 'ド'), RK(7, 'ソ')], enemyKind: 'koopa' },
+    chords: [
+      C_MAJ('goomba'),
+      F_MAJ('goomba'),
+      G_MAJ('koopa'),
+      Am('koopa'),
+      Dm('goomba'),
+      Em('koopa'),
     ],
   },
   {
@@ -117,303 +161,298 @@ export const MARIO_STAGES: StageConfig[] = [
     indexInWorld: 4,
     code: '1-4',
     title: '夕焼けのとりで',
-    subtitle: '白鍵3音和音 (C/F/G/Am)',
-    hasBlackKeys: false,
-    isTwoHand: false,
+    subtitle: '黒鍵入りメジャー (D・E・A・B♭)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 11,
-    speedPx: 92,
-    spawnMs: 2450,
+    totalEnemies: 10,
+    speedPx: 76,
+    spawnMs: 2600,
     skyTop: '#7c2d12',
     skyBottom: '#fb923c',
     groundColor: '#57534e',
     brickStroke: '#1c1917',
-    patterns: [
-      { label: 'C (ドミソ)', keys: [RK(0, 'ド'), RK(4, 'ミ'), RK(7, 'ソ')], enemyKind: 'spiny' },
-      { label: 'F (ドファラ)', keys: [RK(0, 'ド'), RK(5, 'ファ'), RK(9, 'ラ')], enemyKind: 'spiny' },
-      { label: 'G (レソシ)', keys: [RK(2, 'レ'), RK(7, 'ソ'), RK(11, 'シ')], enemyKind: 'spiny' },
-      { label: 'Am (ドミラ)', keys: [RK(0, 'ド'), RK(4, 'ミ'), RK(9, 'ラ')], enemyKind: 'spiny' },
-    ],
+    chords: [D_MAJ('koopa'), E_MAJ('koopa'), A_MAJ('spiny'), Bb_MAJ('koopa')],
   },
   {
     world: 1,
     indexInWorld: 5,
     code: '1-5',
-    title: 'クッパ城・前哨戦！',
-    subtitle: '両手バトル（左手1音＋右手1音）',
-    hasBlackKeys: false,
-    isTwoHand: true,
+    title: 'クッパの城',
+    subtitle: 'ボス：基本メジャー＆マイナー総復習',
+    defaultGuide: true,
     isBoss: true,
-    totalEnemies: 8,
-    speedPx: 58,
-    spawnMs: 3100,
-    skyTop: '#09090b',
+    totalEnemies: 10,
+    speedPx: 66,
+    spawnMs: 2750,
+    skyTop: '#18181b',
     skyBottom: '#450a0a',
-    groundColor: '#44403c',
-    brickStroke: '#1c1917',
-    patterns: [
-      { label: '左ド + 右ミ', keys: [LK(0, '左ド'), RK(4, '右ミ')], enemyKind: 'fireball' },
-      { label: '左ファ + 右ラ', keys: [LK(5, '左ファ'), RK(9, '右ラ')], enemyKind: 'fireball' },
-      { label: '左ソ + 右シ', keys: [LK(7, '左ソ'), RK(11, '右シ')], enemyKind: 'fireball' },
-      { label: '左ド + 右ソ', keys: [LK(0, '左ド'), RK(7, '右ソ')], enemyKind: 'fireball' },
-      { label: '左レ + 右ファ', keys: [LK(2, '左レ'), RK(5, '右ファ')], enemyKind: 'fireball' },
-      { label: '左ソ + 右レ', keys: [LK(7, '左ソ'), RK(2, '右レ')], enemyKind: 'fireball' },
-      { label: '左ファ + 右ド', keys: [LK(5, '左ファ'), RK(0, '右ド')], enemyKind: 'fireball' },
-      { label: '左ド + 右ドミ', keys: [LK(0, '左ド'), RK(0, '右ド'), RK(4, '右ミ')], enemyKind: 'fireball' },
+    groundColor: '#78350f',
+    brickStroke: '#292524',
+    chords: [
+      C_MAJ('fireball'),
+      G_MAJ('fireball'),
+      Am('fireball'),
+      F_MAJ('fireball'),
+      Dm('fireball'),
+      Em('fireball'),
+      D_MAJ('fireball'),
+      A_MAJ('fireball'),
     ],
   },
 
-  // ==================== WORLD 2 (2-1 〜 2-5): 黒鍵解禁＆スピードUP ====================
+  // ==================== WORLD 2 (2-1 〜 2-5): 黒鍵マイナー＆セブンス攻略 ====================
   {
     world: 2,
     indexInWorld: 1,
     code: '2-1',
-    title: 'さばくのピラミッド',
-    subtitle: '黒鍵入り単音（♯・♭登場！）',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: 'さばくの遺跡',
+    subtitle: '黒鍵メジャー完全攻略 (B・E♭・A♭)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 12,
-    speedPx: 112,
-    spawnMs: 1850,
+    totalEnemies: 10,
+    speedPx: 84,
+    spawnMs: 2450,
     skyTop: '#d97706',
     skyBottom: '#fde68a',
     groundColor: '#b45309',
     brickStroke: '#78350f',
-    patterns: [
-      { label: 'ド#', keys: [RK(1, 'ド#')], enemyKind: 'goomba' },
-      { label: 'レ', keys: [RK(2, 'レ')], enemyKind: 'goomba' },
-      { label: 'ファ#', keys: [RK(6, 'ファ#')], enemyKind: 'koopa' },
-      { label: 'ソ#', keys: [RK(8, 'ソ#')], enemyKind: 'goomba' },
-      { label: 'ラ', keys: [RK(9, 'ラ')], enemyKind: 'koopa' },
-      { label: 'シb', keys: [RK(10, 'シb')], enemyKind: 'goomba' },
-      { label: 'レ#', keys: [RK(3, 'レ#')], enemyKind: 'koopa' },
+    chords: [
+      D_MAJ('koopa'),
+      E_MAJ('koopa'),
+      A_MAJ('koopa'),
+      B_MAJ('spiny'),
+      Bb_MAJ('koopa'),
+      Eb_MAJ('spiny'),
+      Ab_MAJ('spiny'),
     ],
   },
   {
     world: 2,
     indexInWorld: 2,
     code: '2-2',
-    title: '氷のちか洞窟',
-    subtitle: '黒鍵入り単音・高速！',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '氷の洞窟',
+    subtitle: '黒鍵マイナー攻略 (Bm・Cm・Fm・Gm等)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 15,
-    speedPx: 142,
-    spawnMs: 1400,
-    skyTop: '#082f49',
-    skyBottom: '#0284c7',
-    groundColor: '#38bdf8',
-    brickStroke: '#0369a1',
-    patterns: [
-      { label: 'ミ', keys: [RK(4, 'ミ')], enemyKind: 'koopa' },
-      { label: 'レ#', keys: [RK(3, 'レ#')], enemyKind: 'spiny' },
-      { label: 'ファ#', keys: [RK(6, 'ファ#')], enemyKind: 'koopa' },
-      { label: 'ソ#', keys: [RK(8, 'ソ#')], enemyKind: 'spiny' },
-      { label: 'ド#', keys: [RK(1, 'ド#')], enemyKind: 'koopa' },
-      { label: 'シb', keys: [RK(10, 'シb')], enemyKind: 'spiny' },
-      { label: 'シ', keys: [RK(11, 'シ')], enemyKind: 'koopa' },
+    totalEnemies: 10,
+    speedPx: 84,
+    spawnMs: 2450,
+    skyTop: '#0c4a6e',
+    skyBottom: '#38bdf8',
+    groundColor: '#0284c7',
+    brickStroke: '#075985',
+    chords: [
+      Bm('koopa'),
+      Cm('koopa'),
+      Fm('koopa'),
+      Gm('koopa'),
+      Fsm('spiny'),
+      Csm('spiny'),
     ],
   },
   {
     world: 2,
     indexInWorld: 3,
     code: '2-3',
-    title: '嵐のアスレチック',
-    subtitle: '黒鍵入り2音和音',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '雲の上の宮殿',
+    subtitle: 'セブンス入門 (G7・C7・D7・E7・A7)',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 13,
-    speedPx: 112,
-    spawnMs: 2050,
-    skyTop: '#1e1b4b',
-    skyBottom: '#4338ca',
-    groundColor: '#6366f1',
-    brickStroke: '#312e81',
-    patterns: [
-      { label: 'レ+ファ#', keys: [RK(2, 'レ'), RK(6, 'ファ#')], enemyKind: 'koopa' },
-      { label: 'ミ+ソ#', keys: [RK(4, 'ミ'), RK(8, 'ソ#')], enemyKind: 'koopa' },
-      { label: 'ラ+ド#', keys: [RK(9, 'ラ'), RK(1, 'ド#')], enemyKind: 'spiny' },
-      { label: 'シb+レ', keys: [RK(10, 'シb'), RK(2, 'レ')], enemyKind: 'koopa' },
-      { label: 'ド+レ#', keys: [RK(0, 'ド'), RK(3, 'レ#')], enemyKind: 'spiny' },
-      { label: 'ソ+シb', keys: [RK(7, 'ソ'), RK(10, 'シb')], enemyKind: 'koopa' },
-    ],
+    totalEnemies: 10,
+    speedPx: 78,
+    spawnMs: 2600,
+    skyTop: '#6366f1',
+    skyBottom: '#c7d2fe',
+    groundColor: '#f59e0b',
+    brickStroke: '#b45309',
+    chords: [G7('koopa'), C7('koopa'), D7('koopa'), E7('spiny'), A7('spiny')],
   },
   {
     world: 2,
     indexInWorld: 4,
     code: '2-4',
-    title: 'ほのおのとりで',
-    subtitle: '黒鍵3音和音 (D/E/A/Bb)',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '溶岩の谷',
+    subtitle: 'おしゃれな M7 & m7 コード',
+    defaultGuide: true,
     isBoss: false,
-    totalEnemies: 12,
-    speedPx: 104,
-    spawnMs: 2300,
+    totalEnemies: 10,
+    speedPx: 80,
+    spawnMs: 2550,
     skyTop: '#450a0a',
-    skyBottom: '#dc2626',
-    groundColor: '#7f1d1d',
-    brickStroke: '#292524',
-    patterns: [
-      { label: 'D (レファ#ラ)', keys: [RK(2, 'レ'), RK(6, 'ファ#'), RK(9, 'ラ')], enemyKind: 'spiny' },
-      { label: 'E (ミソ#シ)', keys: [RK(4, 'ミ'), RK(8, 'ソ#'), RK(11, 'シ')], enemyKind: 'spiny' },
-      { label: 'A (ラド#ミ)', keys: [RK(9, 'ラ'), RK(1, 'ド#'), RK(4, 'ミ')], enemyKind: 'spiny' },
-      { label: 'Bb (シbレファ)', keys: [RK(10, 'シb'), RK(2, 'レ'), RK(5, 'ファ')], enemyKind: 'spiny' },
-    ],
+    skyBottom: '#ea580c',
+    groundColor: '#44403c',
+    brickStroke: '#1c1917',
+    chords: [CM7('koopa'), FM7('koopa'), Am7('koopa'), Dm7('koopa'), Em7('koopa')],
   },
   {
     world: 2,
     indexInWorld: 5,
     code: '2-5',
-    title: '真・クッパ城！',
-    subtitle: '黒鍵入り両手バトル（HP 10）',
-    hasBlackKeys: true,
-    isTwoHand: true,
+    title: 'クッパJr.の要塞',
+    subtitle: 'ボス：ガイドOFF挑戦！M/m/7th決戦',
+    defaultGuide: false,
     isBoss: true,
     totalEnemies: 10,
-    speedPx: 72,
-    spawnMs: 2700,
-    skyTop: '#1c1917',
+    speedPx: 74,
+    spawnMs: 2600,
+    skyTop: '#1e1b4b',
     skyBottom: '#7f1d1d',
-    groundColor: '#57534e',
-    brickStroke: '#1c1917',
-    patterns: [
-      { label: '左レ + 右ファ#', keys: [LK(2, '左レ'), RK(6, '右ファ#')], enemyKind: 'fireball' },
-      { label: '左ミ + 右ソ#', keys: [LK(4, '左ミ'), RK(8, '右ソ#')], enemyKind: 'fireball' },
-      { label: '左ラ + 右ド#', keys: [LK(9, '左ラ'), RK(1, '右ド#')], enemyKind: 'fireball' },
-      { label: '左ド + 右レ#', keys: [LK(0, '左ド'), RK(3, '右レ#')], enemyKind: 'fireball' },
-      { label: '左ソ + 右シb', keys: [LK(7, '左ソ'), RK(10, '右シb')], enemyKind: 'fireball' },
-      { label: '左レ + 右ファ#ラ', keys: [LK(2, '左レ'), RK(6, '右ファ#'), RK(9, '右ラ')], enemyKind: 'fireball' },
+    groundColor: '#581c87',
+    brickStroke: '#3b0764',
+    chords: [
+      C_MAJ('fireball'),
+      G7('fireball'),
+      Am('fireball'),
+      F_MAJ('fireball'),
+      Dm('fireball'),
+      Em('fireball'),
+      D_MAJ('fireball'),
+      Bm('fireball'),
+      Fm('fireball'),
+      C7('fireball'),
     ],
   },
 
-  // ==================== WORLD 3 (3-1 〜 3-5): 最強・伝説ワールド ====================
+  // ==================== WORLD 3 (3-1 〜 3-5): ガイドOFF・コード名だけで即弾き！ ====================
   {
     world: 3,
     indexInWorld: 1,
     code: '3-1',
-    title: '星空の高速ロード',
-    subtitle: '全12音クロマチック超高速！',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '星降る嵐の海',
+    subtitle: 'ガイドOFF！王道コード進行高速',
+    defaultGuide: false,
     isBoss: false,
-    totalEnemies: 18,
-    speedPx: 168,
-    spawnMs: 1120,
+    totalEnemies: 12,
+    speedPx: 98,
+    spawnMs: 2150,
     skyTop: '#020617',
-    skyBottom: '#312e81',
-    groundColor: '#4f46e5',
-    brickStroke: '#1e1b4b',
-    patterns: [
-      { label: 'ド', keys: [RK(0, 'ド')], enemyKind: 'spiny' },
-      { label: 'ド#', keys: [RK(1, 'ド#')], enemyKind: 'spiny' },
-      { label: 'レ#', keys: [RK(3, 'レ#')], enemyKind: 'koopa' },
-      { label: 'ファ#', keys: [RK(6, 'ファ#')], enemyKind: 'spiny' },
-      { label: 'ソ#', keys: [RK(8, 'ソ#')], enemyKind: 'koopa' },
-      { label: 'シb', keys: [RK(10, 'シb')], enemyKind: 'spiny' },
-      { label: 'シ', keys: [RK(11, 'シ')], enemyKind: 'koopa' },
-      { label: 'ミ', keys: [RK(4, 'ミ')], enemyKind: 'spiny' },
+    skyBottom: '#1e3a8a',
+    groundColor: '#0f766e',
+    brickStroke: '#134e4a',
+    chords: [
+      C_MAJ('goomba'),
+      G_MAJ('koopa'),
+      Am('koopa'),
+      F_MAJ('goomba'),
+      Dm('koopa'),
+      Em('koopa'),
+      G7('spiny'),
     ],
   },
   {
     world: 3,
     indexInWorld: 2,
     code: '3-2',
-    title: 'マグマ深淵',
-    subtitle: '黒鍵2音和音・高速ラッシュ',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '闇の迷宮',
+    subtitle: 'ガイドOFF！黒鍵メジャー＆マイナー乱舞',
+    defaultGuide: false,
     isBoss: false,
-    totalEnemies: 15,
-    speedPx: 138,
-    spawnMs: 1680,
-    skyTop: '#292524',
-    skyBottom: '#9a3412',
-    groundColor: '#ea580c',
-    brickStroke: '#431407',
-    patterns: [
-      { label: 'ド#+ファ#', keys: [RK(1, 'ド#'), RK(6, 'ファ#')], enemyKind: 'spiny' },
-      { label: 'レ#+ソ#', keys: [RK(3, 'レ#'), RK(8, 'ソ#')], enemyKind: 'spiny' },
-      { label: 'ファ#+シb', keys: [RK(6, 'ファ#'), RK(10, 'シb')], enemyKind: 'spiny' },
-      { label: 'ミ+ソ#', keys: [RK(4, 'ミ'), RK(8, 'ソ#')], enemyKind: 'spiny' },
-      { label: 'レ+ファ#', keys: [RK(2, 'レ'), RK(6, 'ファ#')], enemyKind: 'spiny' },
-      { label: 'ソ#+ド#', keys: [RK(8, 'ソ#'), RK(1, 'ド#')], enemyKind: 'spiny' },
+    totalEnemies: 12,
+    speedPx: 94,
+    spawnMs: 2250,
+    skyTop: '#09090b',
+    skyBottom: '#3b0764',
+    groundColor: '#3f3f46',
+    brickStroke: '#18181b',
+    chords: [
+      D_MAJ('koopa'),
+      E_MAJ('koopa'),
+      A_MAJ('koopa'),
+      Bb_MAJ('spiny'),
+      Eb_MAJ('spiny'),
+      Bm('koopa'),
+      Cm('koopa'),
+      Fm('spiny'),
+      Gm('koopa'),
+      Fsm('spiny'),
     ],
   },
   {
     world: 3,
     indexInWorld: 3,
     code: '3-3',
-    title: '雷雲のスカイタワー',
-    subtitle: '黒鍵3音和音・高速バトル',
-    hasBlackKeys: true,
-    isTwoHand: false,
+    title: '天空の城',
+    subtitle: 'ガイドOFF！7th・sus4・黒鍵ミックス',
+    defaultGuide: false,
     isBoss: false,
-    totalEnemies: 14,
-    speedPx: 124,
-    spawnMs: 1950,
-    skyTop: '#0f172a',
-    skyBottom: '#6d28d9',
-    groundColor: '#7c3aed',
-    brickStroke: '#2e1065',
-    patterns: [
-      { label: 'Cm (ドレ#ソ)', keys: [RK(0, 'ド'), RK(3, 'レ#'), RK(7, 'ソ')], enemyKind: 'spiny' },
-      { label: 'Eb (レ#ソシb)', keys: [RK(3, 'レ#'), RK(7, 'ソ'), RK(10, 'シb')], enemyKind: 'spiny' },
-      { label: 'Ab (ソ#ドレ#)', keys: [RK(8, 'ソ#'), RK(0, 'ド'), RK(3, 'レ#')], enemyKind: 'spiny' },
-      { label: 'D (レファ#ラ)', keys: [RK(2, 'レ'), RK(6, 'ファ#'), RK(9, 'ラ')], enemyKind: 'spiny' },
-      { label: 'E (ミソ#シ)', keys: [RK(4, 'ミ'), RK(8, 'ソ#'), RK(11, 'シ')], enemyKind: 'spiny' },
+    totalEnemies: 12,
+    speedPx: 92,
+    spawnMs: 2300,
+    skyTop: '#1d4ed8',
+    skyBottom: '#93c5fd',
+    groundColor: '#ca8a04',
+    brickStroke: '#713f12',
+    chords: [
+      C7('koopa'),
+      G7('koopa'),
+      D7('spiny'),
+      E7('spiny'),
+      Csus4('spiny'),
+      Gsus4('spiny'),
+      Fm('koopa'),
+      Bb_MAJ('koopa'),
     ],
   },
   {
     world: 3,
     indexInWorld: 4,
     code: '3-4',
-    title: '魔王の最終回廊',
-    subtitle: '両手3音和音（左手＋右手和音）',
-    hasBlackKeys: true,
-    isTwoHand: true,
+    title: '魔王の回廊',
+    subtitle: 'ガイドOFF！J-POPおしゃれ4和音',
+    defaultGuide: false,
     isBoss: false,
     totalEnemies: 12,
-    speedPx: 96,
-    spawnMs: 2450,
-    skyTop: '#18181b',
-    skyBottom: '#701a75',
-    groundColor: '#581c87',
+    speedPx: 90,
+    spawnMs: 2350,
+    skyTop: '#312e81',
+    skyBottom: '#881337',
+    groundColor: '#27272a',
     brickStroke: '#09090b',
-    patterns: [
-      { label: '左ド + 右ミソ', keys: [LK(0, '左ド'), RK(4, '右ミ'), RK(7, '右ソ')], enemyKind: 'spiny' },
-      { label: '左レ + 右ファ#ラ', keys: [LK(2, '左レ'), RK(6, '右ファ#'), RK(9, '右ラ')], enemyKind: 'spiny' },
-      { label: '左ミ + 右ソ#シ', keys: [LK(4, '左ミ'), RK(8, '右ソ#'), RK(11, '右シ')], enemyKind: 'spiny' },
-      { label: '左ファ + 右ラド', keys: [LK(5, '左ファ'), RK(9, '右ラ'), RK(0, '右ド')], enemyKind: 'spiny' },
-      { label: '左ソ + 右シレ', keys: [LK(7, '左ソ'), RK(11, '右シ'), RK(2, '右レ')], enemyKind: 'spiny' },
+    chords: [
+      CM7('koopa'),
+      FM7('koopa'),
+      Em7('koopa'),
+      Am7('koopa'),
+      Dm7('koopa'),
+      G7('spiny'),
+      E7('spiny'),
+      Bm7b5('spiny'),
     ],
   },
   {
     world: 3,
     indexInWorld: 5,
     code: '3-5',
-    title: '大魔王クッパ・最終決戦！',
-    subtitle: '最強両手黒鍵バトル（HP 12）',
-    hasBlackKeys: true,
-    isTwoHand: true,
+    title: '大魔王クッパの玉座',
+    subtitle: '最終ボス：全コード総力戦 (HP12)',
+    defaultGuide: false,
     isBoss: true,
     totalEnemies: 12,
-    speedPx: 84,
+    speedPx: 86,
     spawnMs: 2450,
     skyTop: '#000000',
     skyBottom: '#7f1d1d',
-    groundColor: '#292524',
-    brickStroke: '#000000',
-    patterns: [
-      { label: '左ド + 右レ#ソ', keys: [LK(0, '左ド'), RK(3, '右レ#'), RK(7, '右ソ')], enemyKind: 'fireball' },
-      { label: '左レ + 右ファ#ラ', keys: [LK(2, '左レ'), RK(6, '右ファ#'), RK(9, '右ラ')], enemyKind: 'fireball' },
-      { label: '左ミ + 右ソ#シ', keys: [LK(4, '左ミ'), RK(8, '右ソ#'), RK(11, '右シ')], enemyKind: 'fireball' },
-      { label: '左ソ + 右シbレ', keys: [LK(7, '左ソ'), RK(10, '右シb'), RK(2, '右レ')], enemyKind: 'fireball' },
-      { label: '左ラ + 右ド#ミ', keys: [LK(9, '左ラ'), RK(1, '右ド#'), RK(4, '右ミ')], enemyKind: 'fireball' },
-      { label: '左ファ + 右ソ#ド', keys: [LK(5, '左ファ'), RK(8, '右ソ#'), RK(0, '右ド')], enemyKind: 'fireball' },
+    groundColor: '#450a0a',
+    brickStroke: '#09090b',
+    chords: [
+      C_MAJ('fireball'),
+      G_MAJ('fireball'),
+      Am('fireball'),
+      F_MAJ('fireball'),
+      D_MAJ('fireball'),
+      E7('fireball'),
+      Bm('fireball'),
+      Fm('fireball'),
+      Bb_MAJ('fireball'),
+      G7('fireball'),
+      CM7('fireball'),
+      Am7('fireball'),
+      Dm7('fireball'),
+      Gsus4('fireball'),
     ],
   },
 ];
+
+export function getWorldStages(world: 1 | 2 | 3): StageConfig[] {
+  return MARIO_STAGES.filter((s) => s.world === world);
+}

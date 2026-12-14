@@ -1,10 +1,16 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Gamepad2, Heart, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flame, Gamepad2, Heart, Infinity as InfinityIcon, Play, RotateCcw, Square, Trophy, X } from 'lucide-react';
+import {
+  BOUNCE_SONGS,
+  BOUNCE_SONGS_BY_DIFFICULTY,
+  BounceSong,
+  SongDifficulty,
+} from '../data/bounceSongs';
 import { playGmDrum } from '../lib/drumSynth';
 import { playSfx } from '../lib/sfx';
 import { playPreviewTone } from '../lib/soundSynth';
 
-type Difficulty = 'easy' | 'normal' | 'challenge' | 'drum';
+type Difficulty = SongDifficulty | 'drum';
 type DrumLevel = 'easy' | 'normal' | 'hard';
 
 interface PianoBounceGameProps {
@@ -49,8 +55,6 @@ const ALL_KEYS: KeyDef[] = [...WHITE_KEYS, ...BLACK_KEYS];
 const KEY_BY_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.midi, k]));
 const KEY_BY_DRUM_MIDI = new Map<number, KeyDef>(ALL_KEYS.map((k) => [k.drumMidi, k]));
 
-// Musical GM Drum groove patterns by difficulty level
-// 36=Kick(C2), 38=Snare(D2), 39=Clap(D#2), 42=Closed HH(F#2), 46=Open HH(A#2), 41/45/47=Toms, 48=Crash(C3)
 const DRUM_LEVEL_CONFIG: Record<
   DrumLevel,
   {
@@ -67,7 +71,6 @@ const DRUM_LEVEL_CONFIG: Record<
     baseSpeed: 118,
     spawnIntervalMs: 780,
     patterns: [
-      // Simple steady 8-beat (Kick / Snare / Closed HH only)
       [[36, 42], [42], [38, 42], [42], [36, 42], [42], [38, 42], [42]],
       [[36], [42], [38], [42], [36, 42], [42], [38, 42], [42]],
     ],
@@ -96,171 +99,19 @@ const DRUM_LEVEL_CONFIG: Record<
   },
 };
 
-interface SongStep {
-  midi: number; // 60..72
-  beats: number; // beats until next note (1 = quarter, 2 = half, 0.5 = eighth)
+function getLapTempoMult(lap: number): number {
+  return Math.min(1.95, Number((0.75 + (lap - 1) * 0.15).toFixed(2)));
 }
-
-interface MelodySong {
-  title: string;
-  steps: SongStep[];
-}
-
-// Public-domain classic melodies mapped cleanly to C4(60)..C5(72)
-const MELODY_SONGS: Record<'easy' | 'normal' | 'challenge', MelodySong[]> = {
-  easy: [
-    {
-      title: '✨ きらきら星',
-      steps: [
-        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 67, beats: 1 }, { midi: 67, beats: 1 },
-        { midi: 69, beats: 1 }, { midi: 69, beats: 1 }, { midi: 67, beats: 2 },
-        { midi: 65, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 64, beats: 1 },
-        { midi: 62, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
-        { midi: 67, beats: 1 }, { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 65, beats: 1 },
-        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
-        { midi: 67, beats: 1 }, { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 65, beats: 1 },
-        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
-      ],
-    },
-    {
-      title: '🐸 かえるの合唱',
-      steps: [
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 },
-        { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
-        { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 }, { midi: 69, beats: 1 },
-        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 2 },
-        { midi: 60, beats: 2 }, { midi: 60, beats: 2 }, { midi: 60, beats: 2 }, { midi: 60, beats: 2 },
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 },
-        { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 2 },
-      ],
-    },
-    {
-      title: '🌷 チューリップ',
-      steps: [
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
-        { midi: 67, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1 },
-        { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 2 },
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
-        { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 2 },
-        { midi: 67, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1 },
-        { midi: 62, beats: 1 }, { midi: 64, beats: 1 }, { midi: 60, beats: 2 },
-      ],
-    },
-  ],
-  normal: [
-    {
-      title: '🎶 よろこびの歌',
-      steps: [
-        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 },
-        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 },
-        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 },
-        { midi: 64, beats: 1.5 }, { midi: 62, beats: 0.5 }, { midi: 62, beats: 2 },
-        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1 },
-        { midi: 67, beats: 1 }, { midi: 65, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 },
-        { midi: 60, beats: 1 }, { midi: 60, beats: 1 }, { midi: 62, beats: 1 }, { midi: 64, beats: 1 },
-        { midi: 62, beats: 1.5 }, { midi: 60, beats: 0.5 }, { midi: 60, beats: 2 },
-      ],
-    },
-    {
-      title: '🎹 聖者の行進',
-      steps: [
-        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 2.5 },
-        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 2.5 },
-        { midi: 60, beats: 1 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1.5 },
-        { midi: 64, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 64, beats: 1.5 }, { midi: 62, beats: 2.5 },
-        { midi: 64, beats: 1 }, { midi: 64, beats: 1 }, { midi: 62, beats: 1 }, { midi: 60, beats: 1.5 },
-        { midi: 60, beats: 1 }, { midi: 64, beats: 1.5 }, { midi: 67, beats: 1.5 }, { midi: 67, beats: 1 },
-        { midi: 65, beats: 2 }, { midi: 64, beats: 1 }, { midi: 65, beats: 1 }, { midi: 67, beats: 1.5 },
-        { midi: 64, beats: 1.5 }, { midi: 62, beats: 1.5 }, { midi: 60, beats: 2.5 },
-      ],
-    },
-    {
-      title: '🎹 メヌエット (ハ長調)',
-      steps: [
-        { midi: 67, beats: 1.5 }, { midi: 60, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 65, beats: 0.75 },
-        { midi: 67, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 60, beats: 1.5 },
-        { midi: 69, beats: 1.5 }, { midi: 65, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 71, beats: 0.75 },
-        { midi: 72, beats: 1.5 }, { midi: 60, beats: 1.5 }, { midi: 60, beats: 1.5 },
-        { midi: 65, beats: 1.5 }, { midi: 67, beats: 0.75 }, { midi: 65, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 },
-        { midi: 64, beats: 1.5 }, { midi: 65, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
-        { midi: 62, beats: 1.5 }, { midi: 64, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 }, { midi: 62, beats: 2.0 },
-      ],
-    },
-  ],
-  challenge: [
-    {
-      title: '🌹 エリーゼのために',
-      steps: [
-        { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
-        { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
-        { midi: 69, beats: 1.75 },
-        { midi: 60, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 69, beats: 0.75 }, { midi: 71, beats: 1.75 },
-        { midi: 64, beats: 0.75 }, { midi: 68, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 72, beats: 1.75 },
-        { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 63, beats: 0.75 },
-        { midi: 64, beats: 0.75 }, { midi: 71, beats: 0.75 }, { midi: 62, beats: 0.75 }, { midi: 60, beats: 0.75 },
-        { midi: 69, beats: 2.0 },
-      ],
-    },
-    {
-      title: '🎻 トルコ行進曲',
-      steps: [
-        { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
-        { midi: 72, beats: 1.6 },
-        { midi: 62, beats: 0.65 }, { midi: 60, beats: 0.65 }, { midi: 71, beats: 0.65 }, { midi: 60, beats: 0.65 },
-        { midi: 64, beats: 1.6 },
-        { midi: 65, beats: 0.65 }, { midi: 64, beats: 0.65 }, { midi: 63, beats: 0.65 }, { midi: 64, beats: 0.65 },
-        { midi: 71, beats: 0.65 }, { midi: 69, beats: 0.65 }, { midi: 68, beats: 0.65 }, { midi: 69, beats: 0.65 },
-        { midi: 72, beats: 1.5 }, { midi: 69, beats: 1.0 }, { midi: 72, beats: 1.0 }, { midi: 67, beats: 1.0 },
-        { midi: 69, beats: 1.0 }, { midi: 67, beats: 1.0 }, { midi: 66, beats: 1.0 }, { midi: 64, beats: 2.0 },
-      ],
-    },
-  ],
-};
-
-const DIFFICULTY_CONFIG: Record<
-  Difficulty,
-  { label: string; desc: string; baseSpeed: number; spawnIntervalMs: number; pool: KeyDef[] }
-> = {
-  easy: {
-    label: 'やさしい',
-    desc: 'きらきら星ほか・ゆっくり',
-    baseSpeed: 120,
-    spawnIntervalMs: 820,
-    pool: WHITE_KEYS,
-  },
-  normal: {
-    label: 'ふつう',
-    desc: 'よろこびの歌ほか',
-    baseSpeed: 155,
-    spawnIntervalMs: 620,
-    pool: WHITE_KEYS,
-  },
-  challenge: {
-    label: 'チャレンジ',
-    desc: 'エリーゼ・トルコ行進曲',
-    baseSpeed: 175,
-    spawnIntervalMs: 560,
-    pool: ALL_KEYS,
-  },
-  drum: {
-    label: '🥁 ドラム',
-    desc: 'GM配列・同時押し',
-    baseSpeed: 145,
-    spawnIntervalMs: 650,
-    pool: ALL_KEYS,
-  },
-};
 
 interface Ball {
   id: number;
-  stepId: number; // shared by simultaneous notes so we can draw a connecting beam
-  midi: number; // Board key midi (60..72) for consistent rendering
-  drumMidi: number; // GM drum note (36..48)
+  stepId: number;
+  midi: number;
+  drumMidi: number;
   label: string;
   color: string;
-  x: number; // 0..1 normalized
-  y: number; // px
+  x: number;
+  y: number;
   vx: number;
   vy: number;
   bounced: boolean;
@@ -285,7 +136,7 @@ interface FloatingText {
 }
 
 const CANVAS_W = 400;
-const CANVAS_H = 340;
+const CANVAS_H = 330;
 const HIT_LINE_Y = CANVAS_H * 0.86;
 const BOUNCE_TOP_Y = CANVAS_H * 0.67;
 const BOUNCE_BOTTOM_Y = CANVAS_H * 0.97;
@@ -299,111 +150,139 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 }) => {
   const [difficulty, setDifficulty] = useState<Difficulty>('easy');
   const [drumLevel, setDrumLevel] = useState<DrumLevel>('easy');
+  const [selectedSongId, setSelectedSongId] = useState<string>(BOUNCE_SONGS[0].id);
+  const [practiceMode, setPracticeMode] = useState(false);
+
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [bouncedCount, setBouncedCount] = useState(0);
   const [lives, setLives] = useState(3);
-  const [currentSongTitle, setCurrentSongTitle] = useState('');
+  const [lap, setLap] = useState(1);
+  const [songStepProgress, setSongStepProgress] = useState(0);
+  const [lapBanner, setLapBanner] = useState<string | null>(null);
   const [litKeys, setLitKeys] = useState<Record<number, 'hit' | 'miss' | 'press'>>({});
+
+  const selectedSong = useMemo<BounceSong>(
+    () => BOUNCE_SONGS.find((s) => s.id === selectedSongId) || BOUNCE_SONGS[0],
+    [selectedSongId]
+  );
+
+  const isDrumMode = difficulty === 'drum';
+  const tempoMult = getLapTempoMult(lap);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const ballsRef = useRef<Ball[]>([]);
   const sparksRef = useRef<Spark[]>([]);
   const textsRef = useRef<FloatingText[]>([]);
-  const nextBallIdRef = useRef(1);
-  const nextStepIdRef = useRef(1);
-  const drumStepIndexRef = useRef(0);
-  const drumPatternIndexRef = useRef(0);
-  const melodySongIdxRef = useRef(0);
-  const melodyStepIdxRef = useRef(0);
-  const nextSpawnDelayMsRef = useRef(600);
-  const lastSpawnMsRef = useRef(0);
-  const lastMissMsRef = useRef(0);
+  const phaseRef = useRef(phase);
+  const difficultyRef = useRef(difficulty);
+  const drumLevelRef = useRef(drumLevel);
+  const songRef = useRef<BounceSong>(selectedSong);
+  const practiceModeRef = useRef(practiceMode);
+
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const maxComboRef = useRef(0);
   const bouncedRef = useRef(0);
   const livesRef = useRef(3);
-  const phaseRef = useRef<'ready' | 'playing' | 'gameover'>('ready');
-  const difficultyRef = useRef<Difficulty>('easy');
-  const drumLevelRef = useRef<DrumLevel>('easy');
+  const lapRef = useRef(1);
+  const nextBallIdRef = useRef(1);
+  const nextStepIdRef = useRef(1);
+  const lastSpawnMsRef = useRef(0);
+  const nextSpawnDelayMsRef = useRef(600);
+  const lastMissMsRef = useRef(0);
+  const drumStepIndexRef = useRef(0);
+  const drumPatternIndexRef = useRef(0);
+  const melodyStepIdxRef = useRef(0);
+  const awaitingLapEndRef = useRef(false);
+  const lapPauseUntilRef = useRef(0);
   const rewardGivenRef = useRef(false);
 
-  phaseRef.current = phase;
-  difficultyRef.current = difficulty;
-  drumLevelRef.current = drumLevel;
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  useEffect(() => {
+    difficultyRef.current = difficulty;
+  }, [difficulty]);
+  useEffect(() => {
+    drumLevelRef.current = drumLevel;
+  }, [drumLevel]);
+  useEffect(() => {
+    songRef.current = selectedSong;
+  }, [selectedSong]);
+  useEffect(() => {
+    practiceModeRef.current = practiceMode;
+  }, [practiceMode]);
 
-  const isDrumMode = difficulty === 'drum';
-
-  const flashKey = useCallback((boardMidi: number, kind: 'hit' | 'miss' | 'press') => {
-    setLitKeys((prev) => ({ ...prev, [boardMidi]: kind }));
+  const flashKey = useCallback((midi: number, state: 'hit' | 'miss' | 'press') => {
+    setLitKeys((prev) => ({ ...prev, [midi]: state }));
     window.setTimeout(() => {
       setLitKeys((prev) => {
+        if (prev[midi] !== state) return prev;
         const next = { ...prev };
-        delete next[boardMidi];
+        delete next[midi];
         return next;
       });
-    }, 220);
+    }, 180);
   }, []);
 
   const finishGame = useCallback(() => {
     if (phaseRef.current === 'gameover') return;
     phaseRef.current = 'gameover';
     setPhase('gameover');
-    if (!rewardGivenRef.current && scoreRef.current > 0) {
+    setLapBanner(null);
+    if (!practiceModeRef.current && !rewardGivenRef.current && scoreRef.current > 0) {
       rewardGivenRef.current = true;
       onFinishScore(scoreRef.current);
     }
   }, [onFinishScore]);
 
-  const startGame = useCallback(() => {
-    ballsRef.current = [];
-    sparksRef.current = [];
-    textsRef.current = [];
-    scoreRef.current = 0;
-    comboRef.current = 0;
-    maxComboRef.current = 0;
-    bouncedRef.current = 0;
-    livesRef.current = 3;
-    rewardGivenRef.current = false;
-    lastSpawnMsRef.current = 0;
-    drumStepIndexRef.current = 0;
-    drumPatternIndexRef.current = 0;
-    melodySongIdxRef.current = 0;
-    melodyStepIdxRef.current = 0;
-    nextSpawnDelayMsRef.current = 500;
+  const startGame = useCallback(
+    (overrideSong?: BounceSong) => {
+      if (overrideSong) {
+        setSelectedSongId(overrideSong.id);
+        songRef.current = overrideSong;
+      }
+      ballsRef.current = [];
+      sparksRef.current = [];
+      textsRef.current = [];
+      scoreRef.current = 0;
+      comboRef.current = 0;
+      maxComboRef.current = 0;
+      bouncedRef.current = 0;
+      livesRef.current = 3;
+      lapRef.current = 1;
+      rewardGivenRef.current = false;
+      lastSpawnMsRef.current = performance.now();
+      nextSpawnDelayMsRef.current = 550;
+      drumStepIndexRef.current = 0;
+      drumPatternIndexRef.current = 0;
+      melodyStepIdxRef.current = 0;
+      awaitingLapEndRef.current = false;
+      lapPauseUntilRef.current = 0;
 
-    if (difficultyRef.current !== 'drum') {
-      const firstSong = MELODY_SONGS[difficultyRef.current][0];
-      setCurrentSongTitle(firstSong?.title || '');
-    } else {
-      setCurrentSongTitle('');
-    }
+      setScore(0);
+      setCombo(0);
+      setMaxCombo(0);
+      setBouncedCount(0);
+      setLives(3);
+      setLap(1);
+      setSongStepProgress(0);
+      setLapBanner(null);
+      phaseRef.current = 'playing';
+      setPhase('playing');
+      playSfx('tap');
+    },
+    []
+  );
 
-    setScore(0);
-    setCombo(0);
-    setMaxCombo(0);
-    setBouncedCount(0);
-    setLives(3);
-    phaseRef.current = 'playing';
-    setPhase('playing');
-    playSfx('tap');
-  }, []);
-
-  // Maps any incoming MIDI note (real PX-S1100 or onscreen keyboard) to our board C4..C5 (60..72)
   const mapIncomingNoteToBoard = useCallback((rawMidi: number, drumMode: boolean): number => {
     if (drumMode) {
-      // Exact GM Drum notes C2(36)..C3(48)
-      if (rawMidi >= 36 && rawMidi <= 48) {
-        return rawMidi + 24; // 36->60, 38->62, 42->66, 46->70, 48->72
-      }
-      // GM Crash Cymbal 1 (C#3=49) -> Crash slot (C3=48 -> 72)
+      if (rawMidi >= 36 && rawMidi <= 48) return rawMidi + 24;
       if (rawMidi === 49) return 72;
-      // GM Ride Cymbal 1 (D#3=51) -> Open HH slot (A#2=46 -> 70)
       if (rawMidi === 51) return 70;
-      // Also allow C4..C5 (60..72) directly
       if (rawMidi >= 60 && rawMidi <= 72) return rawMidi;
       const pc = ((rawMidi % 12) + 12) % 12;
       return 60 + pc;
@@ -421,7 +300,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       const keyDef = KEY_BY_MIDI.get(mapped);
 
       if (drumMode) {
-        // In Drum Mode, ALWAYS play the smartphone GM drum sound!
         const gmNote = keyDef ? keyDef.drumMidi : 36;
         playGmDrum(gmNote, velocity);
       } else if (fromTouch || !bleConnected) {
@@ -433,7 +311,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         return;
       }
 
-      // Find the lowest unbounced ball matching this key
       const candidates = ballsRef.current
         .filter((b) => {
           if (b.bounced) return false;
@@ -454,34 +331,42 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
       const target = candidates[0];
       if (!target) {
-        // Mistouch is NG! Reset combo and lose 1 life (with 200ms debounce)
         flashKey(mapped, 'miss');
         const nowPerf = performance.now();
         if (nowPerf - lastMissMsRef.current > 200) {
           lastMissMsRef.current = nowPerf;
           comboRef.current = 0;
-          livesRef.current -= 1;
           setCombo(0);
-          setLives(Math.max(0, livesRef.current));
-          if (!drumMode) playSfx('error');
 
           const kx = (keyDef ? keyDef.xRatio : 0.5) * CANVAS_W;
-          textsRef.current.push({
-            x: kx,
-            y: HIT_LINE_Y - 12,
-            text: 'NG! ミスタッチ',
-            color: '#fb7185',
-            life: 1,
-          });
-
-          if (livesRef.current <= 0) {
-            finishGame();
+          if (practiceModeRef.current) {
+            // Practice mode: never lose life, never stop
+            textsRef.current.push({
+              x: kx,
+              y: HIT_LINE_Y - 12,
+              text: 'おしい！',
+              color: '#cbd5e1',
+              life: 0.85,
+            });
+          } else {
+            livesRef.current -= 1;
+            setLives(Math.max(0, livesRef.current));
+            if (!drumMode) playSfx('error');
+            textsRef.current.push({
+              x: kx,
+              y: HIT_LINE_Y - 12,
+              text: 'NG! ミスタッチ',
+              color: '#fb7185',
+              life: 1,
+            });
+            if (livesRef.current <= 0) {
+              finishGame();
+            }
           }
         }
         return;
       }
 
-      // Bounce the ball upward with juicy physics!
       const dist = Math.abs(target.y - HIT_LINE_Y);
       const isPerfect = dist <= 28;
       target.bounced = true;
@@ -494,17 +379,19 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       }
       bouncedRef.current += 1;
 
-      const basePts = isPerfect ? 150 : 100;
-      const comboBonus = Math.min(200, comboRef.current * 10);
-      scoreRef.current += basePts + comboBonus;
+      if (!practiceModeRef.current) {
+        const basePts = isPerfect ? 150 : 100;
+        const comboBonus = Math.min(200, comboRef.current * 10);
+        const tempoBonus = Math.round((basePts + comboBonus) * getLapTempoMult(lapRef.current));
+        scoreRef.current += tempoBonus;
+        setScore(scoreRef.current);
+      }
 
-      setScore(scoreRef.current);
       setCombo(comboRef.current);
       setMaxCombo(maxComboRef.current);
       setBouncedCount(bouncedRef.current);
       flashKey(target.midi, 'hit');
 
-      // Spawn burst sparks
       const px = target.x * CANVAS_W;
       const py = target.y;
       for (let i = 0; i < 12; i++) {
@@ -528,7 +415,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         life: 1,
       });
 
-      // Don't layer SFX over the crisp drum hit in Drum Mode
       if (!drumMode) {
         playSfx(isPerfect ? 'coin' : 'plant');
       }
@@ -536,7 +422,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     [bleConnected, finishGame, flashKey, mapIncomingNoteToBoard]
   );
 
-  // Subscribe to real-time PX-S1100 / BLE-MIDI / Python Bridge notes
   useEffect(() => {
     return subscribeNoteOn((note, velocity) => {
       handleKeyInput(note, velocity, false);
@@ -556,27 +441,18 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
       const ctx = canvas?.getContext('2d');
 
       if (ctx) {
-        // 1. Update physics if playing
         if (phaseRef.current === 'playing') {
           const mode = difficultyRef.current;
           const drumCfg = DRUM_LEVEL_CONFIG[drumLevelRef.current];
-          const cfg = DIFFICULTY_CONFIG[mode];
-          const baseSpeed = mode === 'drum' ? drumCfg.baseSpeed : cfg.baseSpeed;
-          const baseInterval = mode === 'drum' ? drumCfg.spawnIntervalMs : cfg.spawnIntervalMs;
-          const speedBoost =
-            mode === 'drum'
-              ? 1 + Math.min(0.28, bouncedRef.current * 0.004)
-              : 1 + Math.min(0.22, bouncedRef.current * 0.003);
-          const requiredDelay =
-            mode === 'drum'
-              ? Math.max(340, baseInterval / speedBoost)
-              : Math.max(260, nextSpawnDelayMsRef.current / speedBoost);
+          const song = songRef.current;
+          const currentTempo = getLapTempoMult(lapRef.current);
 
-          if (now - lastSpawnMsRef.current >= requiredDelay) {
-            lastSpawnMsRef.current = now;
-            const stepId = nextStepIdRef.current++;
-
-            if (mode === 'drum') {
+          if (mode === 'drum') {
+            const speedBoost = 1 + Math.min(0.3, bouncedRef.current * 0.004);
+            const requiredDelay = Math.max(320, drumCfg.spawnIntervalMs / speedBoost);
+            if (now - lastSpawnMsRef.current >= requiredDelay) {
+              lastSpawnMsRef.current = now;
+              const stepId = nextStepIdRef.current++;
               const patterns = drumCfg.patterns;
               const pattern = patterns[drumPatternIndexRef.current % patterns.length];
               const stepNotes = pattern[drumStepIndexRef.current % pattern.length];
@@ -594,7 +470,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   x: kDef.xRatio,
                   y: -22,
                   vx: 0,
-                  vy: baseSpeed * speedBoost,
+                  vy: drumCfg.baseSpeed * speedBoost,
                   bounced: false,
                   alpha: 1,
                 });
@@ -608,43 +484,71 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                     (drumPatternIndexRef.current + 1) % patterns.length;
                 }
               }
-            } else {
-              // Play through curated classic melodies in real musical rhythm!
-              const playlist = MELODY_SONGS[mode];
-              const song = playlist[melodySongIdxRef.current % playlist.length];
-              const step = song.steps[melodyStepIdxRef.current % song.steps.length];
-              const chosen = KEY_BY_MIDI.get(step.midi) || WHITE_KEYS[0];
-
-              ballsRef.current.push({
-                id: nextBallIdRef.current++,
-                stepId,
-                midi: chosen.midi,
-                drumMidi: chosen.drumMidi,
-                label: chosen.solfege,
-                color: chosen.color,
-                x: chosen.xRatio,
-                y: -22,
-                vx: 0,
-                vy: baseSpeed * speedBoost,
-                bounced: false,
-                alpha: 1,
-              });
-
-              // Schedule next note according to this note's musical beat duration
-              nextSpawnDelayMsRef.current = baseInterval * step.beats;
-
-              melodyStepIdxRef.current += 1;
-              if (melodyStepIdxRef.current >= song.steps.length) {
+            }
+          } else {
+            // Single-song stage with tempo-up laps!
+            if (lapPauseUntilRef.current > 0) {
+              if (now >= lapPauseUntilRef.current) {
+                lapPauseUntilRef.current = 0;
+                setLapBanner(null);
+                lastSpawnMsRef.current = now;
+                nextSpawnDelayMsRef.current = 350;
+              }
+            } else if (awaitingLapEndRef.current) {
+              // Wait until all remaining unbounced balls from this lap finish
+              const anyRemaining = ballsRef.current.some((b) => !b.bounced);
+              if (!anyRemaining) {
+                awaitingLapEndRef.current = false;
+                const finishedLap = lapRef.current;
+                const nextLap = finishedLap + 1;
+                const nextTempo = getLapTempoMult(nextLap);
+                lapRef.current = nextLap;
                 melodyStepIdxRef.current = 0;
-                melodySongIdxRef.current = (melodySongIdxRef.current + 1) % playlist.length;
-                const nextSong = playlist[melodySongIdxRef.current];
-                setCurrentSongTitle(nextSong.title);
-                // Add a pleasant 2-beat breath between songs
-                nextSpawnDelayMsRef.current = baseInterval * 2.4;
+                setLap(nextLap);
+                setSongStepProgress(0);
+                setLapBanner(
+                  `🎉 ${finishedLap}周クリア！次はテンポUP（×${nextTempo.toFixed(2)}）`
+                );
+                playSfx('harvest');
+                lapPauseUntilRef.current = now + 2100;
+              }
+            } else if (now - lastSpawnMsRef.current >= nextSpawnDelayMsRef.current) {
+              lastSpawnMsRef.current = now;
+              const stepId = nextStepIdRef.current++;
+              const step = song.steps[melodyStepIdxRef.current];
+              if (step) {
+                const chosen = KEY_BY_MIDI.get(step.midi) || WHITE_KEYS[0];
+                ballsRef.current.push({
+                  id: nextBallIdRef.current++,
+                  stepId,
+                  midi: chosen.midi,
+                  drumMidi: chosen.drumMidi,
+                  label: chosen.solfege,
+                  color: chosen.color,
+                  x: chosen.xRatio,
+                  y: -22,
+                  vx: 0,
+                  vy: song.baseFallSpeed * currentTempo,
+                  bounced: false,
+                  alpha: 1,
+                });
+
+                melodyStepIdxRef.current += 1;
+                setSongStepProgress(melodyStepIdxRef.current);
+
+                if (melodyStepIdxRef.current >= song.steps.length) {
+                  awaitingLapEndRef.current = true;
+                } else {
+                  nextSpawnDelayMsRef.current = Math.max(
+                    220,
+                    (song.baseBeatMs * step.beats) / currentTempo
+                  );
+                }
               }
             }
           }
 
+          // Update balls
           const nextBalls: Ball[] = [];
           for (const b of ballsRef.current) {
             if (b.bounced) {
@@ -659,19 +563,30 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               b.y += b.vy * dt;
               if (b.y > CANVAS_H + 18) {
                 comboRef.current = 0;
-                livesRef.current -= 1;
                 setCombo(0);
-                setLives(Math.max(0, livesRef.current));
-                playSfx('error');
-                textsRef.current.push({
-                  x: b.x * CANVAS_W,
-                  y: CANVAS_H - 22,
-                  text: 'MISS!',
-                  color: '#fb7185',
-                  life: 1,
-                });
-                if (livesRef.current <= 0) {
-                  finishGame();
+                if (practiceModeRef.current) {
+                  // Practice mode: don't lose life, keep going smoothly
+                  textsRef.current.push({
+                    x: b.x * CANVAS_W,
+                    y: CANVAS_H - 22,
+                    text: 'パス',
+                    color: '#94a3b8',
+                    life: 0.75,
+                  });
+                } else {
+                  livesRef.current -= 1;
+                  setLives(Math.max(0, livesRef.current));
+                  playSfx('error');
+                  textsRef.current.push({
+                    x: b.x * CANVAS_W,
+                    y: CANVAS_H - 22,
+                    text: 'MISS!',
+                    color: '#fb7185',
+                    life: 1,
+                  });
+                  if (livesRef.current <= 0) {
+                    finishGame();
+                  }
                 }
               } else {
                 nextBalls.push(b);
@@ -681,7 +596,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ballsRef.current = nextBalls;
         }
 
-        // Update sparks & floating texts
+        // Update sparks & texts
         sparksRef.current = sparksRef.current
           .map((s) => ({
             ...s,
@@ -700,7 +615,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           }))
           .filter((t) => t.life > 0);
 
-        // 2. Render background
+        // Render background
         const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
         if (difficultyRef.current === 'drum') {
           bgGrad.addColorStop(0, '#0f172a');
@@ -714,7 +629,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-        // Vertical lane guides
+        // Lane guides
         ctx.strokeStyle = 'rgba(255,255,255,0.08)';
         ctx.lineWidth = 1;
         for (let i = 1; i < 8; i++) {
@@ -725,14 +640,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.stroke();
         }
 
-        // Bounce Zone Glow Band
+        // Bounce zone
         ctx.fillStyle =
           difficultyRef.current === 'drum'
             ? 'rgba(251, 191, 36, 0.16)'
             : 'rgba(16, 185, 129, 0.16)';
         ctx.fillRect(0, BOUNCE_TOP_Y, CANVAS_W, BOUNCE_BOTTOM_Y - BOUNCE_TOP_Y);
 
-        // Hit Line
         ctx.save();
         ctx.strokeStyle = difficultyRef.current === 'drum' ? '#fbbf24' : '#34d399';
         ctx.lineWidth = 2.5;
@@ -754,7 +668,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           HIT_LINE_Y - 6
         );
 
-        // Draw horizontal glowing beam connecting simultaneous drum balls!
+        // Drum simultaneous beams
         const unbouncedByStep = new Map<number, Ball[]>();
         for (const b of ballsRef.current) {
           if (b.bounced) continue;
@@ -779,7 +693,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           }
         }
 
-        // Draw Balls
+        // Balls
         for (const b of ballsRef.current) {
           const px = b.x * CANVAS_W;
           const py = b.y;
@@ -817,7 +731,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.restore();
         }
 
-        // Draw Sparks
+        // Sparks
         for (const s of sparksRef.current) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, s.life);
@@ -828,7 +742,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           ctx.restore();
         }
 
-        // Draw Floating Texts
+        // Floating texts
         for (const t of textsRef.current) {
           ctx.save();
           ctx.globalAlpha = Math.max(0, t.life);
@@ -847,9 +761,12 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, [finishGame]);
 
+  const currentTabSongs = !isDrumMode ? BOUNCE_SONGS_BY_DIFFICULTY[difficulty] : [];
+  const showBlackLabels = isDrumMode || selectedSong.hasBlackKeys;
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2.5">
-      <div className="w-full max-w-md rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[95dvh]">
+    <div className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-sm flex items-center justify-center p-2">
+      <div className="w-full max-w-md rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-2xl overflow-hidden flex flex-col max-h-[96dvh]">
         {/* Top Bar */}
         <div
           className={`px-3.5 py-2.5 text-white flex items-center justify-between ${
@@ -858,39 +775,59 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               : 'bg-gradient-to-r from-indigo-600 to-purple-600'
           }`}
         >
-          <div className="flex items-center gap-2">
-            <Gamepad2 className="w-5 h-5 text-amber-200" />
-            <div>
-              <h2 className="text-sm font-black leading-tight">
-                {isDrumMode ? 'ぴあのポン！🥁 GMドラムモード' : 'ぴあのポン！おんぷ玉はねかえし'}
+          <div className="flex items-center gap-2 min-w-0">
+            <Gamepad2 className="w-5 h-5 text-amber-200 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-black leading-tight truncate">
+                {isDrumMode ? 'ぴあのポン！🥁 GMドラム' : 'ぴあのポン！全16曲ステージ'}
               </h2>
-              <div className="text-[10px] text-amber-100">
+              <div className="text-[10px] text-amber-100 truncate">
                 {isDrumMode
-                  ? '📱 スマホドラム音源（GM配列 C2=キック / D2=スネア / F#2=HH）'
+                  ? '📱 スマホドラム音源（GM配列）'
                   : bleConnected
                     ? '🎹 PX-S1100 鍵盤でプレイOK！'
                     : '📱 画面鍵盤タップでプレイ中'}
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-white/15 hover:bg-white/25"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {phase === 'playing' && (
+              <button
+                type="button"
+                onClick={finishGame}
+                className="px-2 py-1 rounded-full bg-black/30 hover:bg-black/45 text-[10px] font-black flex items-center gap-1"
+              >
+                <Square className="w-2.5 h-2.5 fill-current" />
+                終了
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full bg-white/15 hover:bg-white/25"
+              aria-label="閉じる"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* HUD: Score, Combo, Lives, High Score */}
-        <div className="px-3 py-2 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold">
-          <div className="flex items-center gap-3">
-            <div>
-              <span className="text-[10px] text-slate-400 mr-1">SCORE</span>
-              <span className="text-base font-black text-amber-300 tabular-nums">
-                {score.toLocaleString()}
+        {/* HUD: Score / Practice badge, Combo, Lives, High Score */}
+        <div className="px-3 py-1.5 bg-slate-900 text-white flex items-center justify-between text-xs font-extrabold">
+          <div className="flex items-center gap-2.5">
+            {practiceMode ? (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[10px] font-black">
+                🌱 練習モード（点数なし）
               </span>
-            </div>
+            ) : (
+              <div>
+                <span className="text-[10px] text-slate-400 mr-1">SCORE</span>
+                <span className="text-base font-black text-amber-300 tabular-nums">
+                  {score.toLocaleString()}
+                </span>
+              </div>
+            )}
             {combo >= 2 && (
               <span className="flex items-center gap-0.5 text-orange-400 tabular-nums">
                 <Flame className="w-3.5 h-3.5" />
@@ -900,30 +837,55 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-0.5">
-              {[0, 1, 2].map((i) => (
-                <Heart
-                  key={i}
-                  className={`w-4 h-4 ${
-                    i < lives ? 'text-rose-500 fill-rose-500' : 'text-slate-700'
-                  }`}
-                />
-              ))}
-            </div>
-            <div className="text-[10px] text-slate-300 flex items-center gap-0.5 tabular-nums">
-              <Trophy className="w-3 h-3 text-amber-400" />
-              {Math.max(highScore, score).toLocaleString()}
-            </div>
+            {practiceMode ? (
+              <span className="flex items-center gap-0.5 text-emerald-300 text-[11px] font-black">
+                <InfinityIcon className="w-4 h-4" />
+                ミスOK
+              </span>
+            ) : (
+              <div className="flex items-center gap-0.5">
+                {[0, 1, 2].map((i) => (
+                  <Heart
+                    key={i}
+                    className={`w-4 h-4 ${
+                      i < lives ? 'text-rose-500 fill-rose-500' : 'text-slate-700'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+            {!practiceMode && (
+              <div className="text-[10px] text-slate-300 flex items-center gap-0.5 tabular-nums">
+                <Trophy className="w-3 h-3 text-amber-400" />
+                {Math.max(highScore, score).toLocaleString()}
+              </div>
+            )}
           </div>
         </div>
 
-          {/* Canvas Arena + Overlays */}
-        <div className="relative bg-slate-950">
-          {phase === 'playing' && !isDrumMode && currentSongTitle && (
-            <div className="pointer-events-none absolute top-2 left-2 z-10 px-2.5 py-1 rounded-full bg-slate-900/75 border border-amber-300/50 text-[10px] font-black text-amber-200">
-              🎵 演奏中: {currentSongTitle}
+        {/* Song Progress & Tempo Bar (during Melody play) */}
+        {phase === 'playing' && !isDrumMode && (
+          <div className="px-3 py-1 bg-slate-950 border-b border-slate-800 flex items-center gap-2 text-[10px] text-amber-100">
+            <span className="font-black truncate max-w-[44%]">{selectedSong.title}</span>
+            <span className="px-1.5 py-0.5 rounded bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-black tabular-nums shrink-0">
+              {lap}周目 ×{tempoMult.toFixed(2)}
+            </span>
+            <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all duration-150"
+                style={{
+                  width: `${Math.min(100, Math.round((songStepProgress / selectedSong.steps.length) * 100))}%`,
+                }}
+              />
             </div>
-          )}
+            <span className="font-bold tabular-nums text-slate-300 shrink-0">
+              {songStepProgress}/{selectedSong.steps.length}
+            </span>
+          </div>
+        )}
+
+        {/* Canvas Arena + Overlays */}
+        <div className="relative bg-slate-950">
           <canvas
             ref={canvasRef}
             width={CANVAS_W}
@@ -931,91 +893,191 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             className="w-full h-auto block"
           />
 
-          {/* Ready Overlay */}
-          {phase === 'ready' && (
-            <div className="absolute inset-0 bg-slate-950/78 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
-              <div className="text-lg font-black text-amber-300">
-                {isDrumMode
-                  ? '🥁 鍵盤でビートを刻もう（GM配列）！'
-                  : '落ちてくるおんぷ玉をはねかえそう！'}
+          {/* Lap Clear Celebration Banner */}
+          {phase === 'playing' && lapBanner && (
+            <div className="pointer-events-none absolute inset-x-3 top-1/3 z-20 rounded-2xl bg-gradient-to-r from-amber-500/95 via-yellow-400/95 to-emerald-400/95 text-slate-950 px-3 py-2.5 text-center shadow-xl border-2 border-white">
+              <div className="text-sm font-black">{lapBanner}</div>
+              <div className="text-[10px] font-bold opacity-85 mt-0.5">
+                そのまま自動でスタートします！
               </div>
-              <p className="text-xs text-slate-200 max-w-xs leading-relaxed">
-                {isDrumMode
-                  ? '黄色い線でつながった玉は同時押し！スマホから本物のドラム音が鳴るよ（PX-S1100はC2〜C3またはC4〜C5で反応）'
-                  : '玉が緑のラインに来たら、同じ音の鍵盤を弾いてね！ちがう鍵盤や早押し（ミスタッチ）はNGでライフが減るよ🎹✨'}
-              </p>
+            </div>
+          )}
 
-              <div className="grid grid-cols-2 gap-1.5 w-full max-w-xs">
-                {(['easy', 'normal', 'challenge', 'drum'] as Difficulty[]).map((d) => (
+          {/* Ready / Stage Select Overlay */}
+          {phase === 'ready' && (
+            <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-xs flex flex-col p-3 text-white overflow-y-auto space-y-2.5">
+              {/* Mode Toggle: Scored vs Practice */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setPracticeMode(false);
+                  }}
+                  className={`rounded-xl py-1.5 px-2 border text-center transition-all ${
+                    !practiceMode
+                      ? 'bg-amber-400 text-amber-950 border-amber-200 font-black'
+                      : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                  }`}
+                >
+                  <div className="text-[11px]">🏆 本番モード</div>
+                  <div className="text-[9px] opacity-80">ミスNG・スコア記録</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setPracticeMode(true);
+                  }}
+                  className={`rounded-xl py-1.5 px-2 border text-center transition-all ${
+                    practiceMode
+                      ? 'bg-emerald-400 text-emerald-950 border-emerald-200 font-black'
+                      : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                  }`}
+                >
+                  <div className="text-[11px]">🌱 練習モード</div>
+                  <div className="text-[9px] opacity-80">ミスOK・止まらない・点数なし</div>
+                </button>
+              </div>
+
+              {/* Category Tabs */}
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    { id: 'easy', label: '★かんたん', count: '5曲' },
+                    { id: 'normal', label: '★★ふつう', count: '6曲' },
+                    { id: 'challenge', label: '★★★むず', count: '5曲' },
+                    { id: 'drum', label: '🥁ドラム', count: 'GM' },
+                  ] as { id: Difficulty; label: string; count: string }[]
+                ).map((tab) => (
                   <button
-                    key={d}
+                    key={tab.id}
                     type="button"
                     onClick={() => {
                       playSfx('tap');
-                      setDifficulty(d);
+                      setDifficulty(tab.id);
+                      if (tab.id !== 'drum') {
+                        const list = BOUNCE_SONGS_BY_DIFFICULTY[tab.id];
+                        if (list.length > 0) setSelectedSongId(list[0].id);
+                      }
                     }}
-                    className={`rounded-xl p-2 border text-center transition-all ${
-                      difficulty === d
-                        ? d === 'drum'
-                          ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 border-amber-200 font-black'
-                          : 'bg-amber-400 text-amber-950 border-amber-300 font-black'
-                        : 'bg-slate-800/90 text-slate-200 border-slate-700 font-bold'
+                    className={`rounded-xl py-1.5 px-1 border text-center transition-all ${
+                      difficulty === tab.id
+                        ? tab.id === 'drum'
+                          ? 'bg-orange-500 text-white border-orange-300 font-black'
+                          : 'bg-indigo-500 text-white border-indigo-300 font-black'
+                        : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
                     }`}
                   >
-                    <div className="text-xs">{DIFFICULTY_CONFIG[d].label}</div>
-                    <div className="text-[9px] opacity-80 mt-0.5">
-                      {DIFFICULTY_CONFIG[d].desc}
-                    </div>
+                    <div className="text-[10px] leading-tight">{tab.label}</div>
+                    <div className="text-[8.5px] opacity-80">{tab.count}</div>
                   </button>
                 ))}
               </div>
 
-              {/* Drum Difficulty Selector */}
-              {isDrumMode && (
-                <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
-                  {(['easy', 'normal', 'hard'] as DrumLevel[]).map((lv) => (
-                    <button
-                      key={lv}
-                      type="button"
-                      onClick={() => {
-                        playSfx('tap');
-                        setDrumLevel(lv);
-                      }}
-                      className={`rounded-xl py-1.5 px-1 border text-center transition-all ${
-                        drumLevel === lv
-                          ? 'bg-rose-500 text-white border-rose-300 font-black shadow-xs'
-                          : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
-                      }`}
-                    >
-                      <div className="text-[11px]">{DRUM_LEVEL_CONFIG[lv].label}</div>
-                      <div className="text-[8.5px] opacity-85">
-                        {DRUM_LEVEL_CONFIG[lv].desc}
+              {/* Song List OR Drum Difficulty */}
+              {!isDrumMode ? (
+                <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-0.5">
+                  <div className="text-[10px] text-amber-200/90 font-bold px-1">
+                    1ステージ1曲弾き切り！ゆっくり（×0.75）からスタートして1周ごとにテンポUP♪
+                  </div>
+                  {currentTabSongs.map((s) => {
+                    const active = s.id === selectedSong.id;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`rounded-xl px-2.5 py-2 border flex items-center justify-between gap-2 transition-all ${
+                          active
+                            ? 'bg-indigo-600/40 border-amber-300'
+                            : 'bg-slate-800/80 border-slate-700/80'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playSfx('tap');
+                            setSelectedSongId(s.id);
+                          }}
+                          className="text-left flex-1 min-w-0"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black truncate">{s.title}</span>
+                            {s.hasBlackKeys && (
+                              <span className="px-1 py-0.5 rounded bg-purple-500/35 text-purple-200 text-[8.5px] font-black">
+                                黒鍵
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9.5px] text-slate-300">
+                            全 {s.steps.length}音・ゆっくりスタート → テンポUP
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startGame(s)}
+                          className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-[11px] font-black flex items-center gap-1 active:scale-95"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          弾く
+                        </button>
                       </div>
-                    </button>
-                  ))}
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center space-y-3 text-center">
+                  <p className="text-xs text-slate-200 max-w-xs leading-relaxed">
+                    黄色い線でつながった玉は同時押し！スマホから本物のドラム音が鳴るよ（PX-S1100はC2〜C3またはC4〜C5で反応）
+                  </p>
+                  <div className="grid grid-cols-3 gap-1.5 w-full max-w-xs">
+                    {(['easy', 'normal', 'hard'] as DrumLevel[]).map((lv) => (
+                      <button
+                        key={lv}
+                        type="button"
+                        onClick={() => {
+                          playSfx('tap');
+                          setDrumLevel(lv);
+                        }}
+                        className={`rounded-xl py-2 px-1 border text-center transition-all ${
+                          drumLevel === lv
+                            ? 'bg-rose-500 text-white border-rose-300 font-black shadow-xs'
+                            : 'bg-slate-800/90 text-slate-300 border-slate-700 font-bold'
+                        }`}
+                      >
+                        <div className="text-[11px]">{DRUM_LEVEL_CONFIG[lv].label}</div>
+                        <div className="text-[8.5px] opacity-85">{DRUM_LEVEL_CONFIG[lv].desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => startGame()}
+                    className="px-8 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-black shadow-lg flex items-center gap-2 active:scale-95"
+                  >
+                    <Play className="w-4 h-4 fill-current" />
+                    ドラムスタート！
+                  </button>
                 </div>
               )}
-
-              <button
-                type="button"
-                onClick={startGame}
-                className="px-8 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-black shadow-lg flex items-center gap-2 active:scale-95"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                スタート！
-              </button>
             </div>
           )}
 
-          {/* Game Over Overlay */}
+          {/* Game Over / Finish Overlay */}
           {phase === 'gameover' && (
-            <div className="absolute inset-0 bg-slate-950/82 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
-              <div className="text-xl font-black text-amber-300">🎉 おつかれさま！</div>
+            <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white space-y-3">
+              <div className="text-xl font-black text-amber-300">
+                {practiceMode ? '🌱 練習おつかれさま！' : '🎉 おつかれさま！'}
+              </div>
+              {!isDrumMode && (
+                <div className="text-xs font-bold text-indigo-200">
+                  {selectedSong.title}（{lap}周目・最大テンポ ×{tempoMult.toFixed(2)}）
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-2 w-full max-w-xs">
                 <div className="rounded-xl bg-slate-800/90 p-2">
                   <div className="text-[10px] text-slate-400">スコア</div>
                   <div className="text-base font-black text-amber-300 tabular-nums">
-                    {score.toLocaleString()}
+                    {practiceMode ? '---' : score.toLocaleString()}
                   </div>
                 </div>
                 <div className="rounded-xl bg-slate-800/90 p-2">
@@ -1035,18 +1097,18 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={startGame}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black flex items-center gap-1.5 active:scale-95"
+                  onClick={() => startGame()}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-black flex items-center gap-1.5 active:scale-95"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  もういちど遊ぶ
+                  もういちど
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhase('ready')}
                   className="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-amber-950 text-xs font-black active:scale-95"
                 >
-                  モード変更
+                  曲・モード選択
                 </button>
                 <button
                   type="button"
@@ -1100,7 +1162,6 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           {/* Black Keys Overlay */}
           {BLACK_KEYS.map((bk) => {
             const state = litKeys[bk.midi];
-            const showLabel = difficulty === 'challenge' || isDrumMode;
             return (
               <button
                 key={bk.midi}
@@ -1123,7 +1184,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                         : 'bg-stone-900 text-stone-200 active:bg-stone-700'
                 }`}
               >
-                {showLabel ? (isDrumMode ? bk.drumLabel : bk.solfege) : ''}
+                {showBlackLabels ? (isDrumMode ? bk.drumLabel : bk.solfege) : ''}
               </button>
             );
           })}

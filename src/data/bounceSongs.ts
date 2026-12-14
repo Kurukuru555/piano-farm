@@ -1,4 +1,4 @@
-import { TABIDACHI_MASTER_SONGS } from './tabidachiSongs';
+import { MASTER_CLASSIC_SONGS } from './masterClassicSongs';
 
 export type SongDifficulty = 'easy' | 'normal' | 'challenge' | 'master';
 
@@ -318,7 +318,7 @@ export const BOUNCE_SONGS: BounceSong[] = [
       { midi: 69, beats: 0.75 }, { midi: 67, beats: 0.75 }, { midi: 64, beats: 0.75 }, { midi: 60, beats: 2.0 },
     ],
   },
-  ...TABIDACHI_MASTER_SONGS,
+  ...MASTER_CLASSIC_SONGS,
 ];
 
 export const BOUNCE_SONGS_BY_DIFFICULTY: Record<SongDifficulty, BounceSong[]> = {

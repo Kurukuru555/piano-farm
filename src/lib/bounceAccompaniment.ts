@@ -69,24 +69,19 @@ const CHORD_Fsm: AccompChord = { bass: 42, chord: [49, 54, 57] };
 const CHORD_Fs: AccompChord = { bass: 42, chord: [49, 54, 58] };
 const CHORD_Cs7: AccompChord = { bass: 49, chord: [53, 56, 59] };
 
-function shiftChord(c: AccompChord, semitones: number): AccompChord {
-  return {
-    bass: c.bass + semitones,
-    chord: c.chord.map((n) => n + semitones),
-  };
-}
+const CHORD_Csm: AccompChord = { bass: 49, chord: [52, 56, 61] };
+const CHORD_Gs7: AccompChord = { bass: 44, chord: [51, 54, 60] };
+const CHORD_Eb: AccompChord = { bass: 39, chord: [51, 55, 58] };
+const CHORD_Ab: AccompChord = { bass: 44, chord: [51, 56, 60] };
+const CHORD_Bb7: AccompChord = { bass: 46, chord: [53, 56, 62] };
+const CHORD_Cm: AccompChord = { bass: 48, chord: [51, 55, 60] };
+const CHORD_Fm: AccompChord = { bass: 41, chord: [48, 53, 56] };
 
 interface SongAccompSpec {
   beatsPerChord: number;
   progression: AccompChord[];
   style: 'warm' | 'march' | 'waltz' | 'ballad';
 }
-
-const TABIDACHI_PROG_C: AccompChord[] = [
-  CHORD_C, CHORD_G, CHORD_Am, CHORD_Em,
-  CHORD_F, CHORD_C, CHORD_Dm, CHORD_G7,
-];
-const TABIDACHI_PROG_BB = TABIDACHI_PROG_C.map((c) => shiftChord(c, -2));
 
 const SONG_ACCOMP: Record<string, SongAccompSpec> = {
   twinkle: {
@@ -169,25 +164,25 @@ const SONG_ACCOMP: Record<string, SongAccompSpec> = {
     progression: [CHORD_C, CHORD_C, CHORD_F, CHORD_C, CHORD_C, CHORD_G7, CHORD_C, CHORD_G7],
     style: 'march',
   },
-  tabidachi_1h_easy: {
+  master_canon_2h: {
     beatsPerChord: 2,
-    progression: TABIDACHI_PROG_C,
+    progression: [CHORD_D, CHORD_A, CHORD_Bm, CHORD_Fsm, CHORD_G, CHORD_D, CHORD_G, CHORD_A],
     style: 'ballad',
   },
-  tabidachi_2h_easy: {
-    beatsPerChord: 2,
-    progression: TABIDACHI_PROG_C,
+  master_moonlight_2h: {
+    beatsPerChord: 3,
+    progression: [CHORD_Csm, CHORD_Csm, CHORD_A, CHORD_D, CHORD_Gs7, CHORD_Csm, CHORD_Gs7, CHORD_Csm],
     style: 'ballad',
   },
-  tabidachi_1h_orig: {
-    beatsPerChord: 2,
-    progression: TABIDACHI_PROG_BB,
-    style: 'ballad',
+  master_nocturne_2h: {
+    beatsPerChord: 3,
+    progression: [CHORD_Eb, CHORD_Eb, CHORD_Bb7, CHORD_Eb, CHORD_Ab, CHORD_Eb, CHORD_Bb7, CHORD_Eb],
+    style: 'waltz',
   },
-  tabidachi_2h_orig: {
+  master_fate_2h: {
     beatsPerChord: 2,
-    progression: TABIDACHI_PROG_BB,
-    style: 'ballad',
+    progression: [CHORD_Cm, CHORD_Cm, CHORD_G7, CHORD_Cm, CHORD_Fm, CHORD_G7, CHORD_Cm, CHORD_G7],
+    style: 'march',
   },
 };
 

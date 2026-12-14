@@ -293,9 +293,11 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const [practiceMode, setPracticeMode] = useState(false);
   const [startTempo, setStartTempo] = useState<number>(0.75);
   const [accompanimentOn, setAccompanimentOn] = useState<boolean>(true);
+  const [assistOn, setAssistOn] = useState<boolean>(true);
   const [handMode, setHandMode] = useState<HandMode>('both');
   const [countInNum, setCountInNum] = useState<number | null>(null);
   const [playingDemoSongId, setPlayingDemoSongId] = useState<string | null>(null);
+  const [nextAssistMidis, setNextAssistMidis] = useState<number[]>([]);
 
   const [phase, setPhase] = useState<'ready' | 'playing' | 'gameover'>('ready');
   const [score, setScore] = useState(0);
@@ -334,7 +336,9 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
   const practiceModeRef = useRef(practiceMode);
   const startTempoRef = useRef(startTempo);
   const accompanimentOnRef = useRef(accompanimentOn);
+  const assistOnRef = useRef(assistOn);
   const handModeRef = useRef<HandMode>(handMode);
+  const lastAssistKeyRef = useRef('');
 
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
@@ -389,6 +393,13 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     accompanimentOnRef.current = accompanimentOn;
   }, [accompanimentOn]);
   useEffect(() => {
+    assistOnRef.current = assistOn;
+    if (!assistOn) {
+      lastAssistKeyRef.current = '';
+      setNextAssistMidis([]);
+    }
+  }, [assistOn]);
+  useEffect(() => {
     handModeRef.current = handMode;
   }, [handMode]);
 
@@ -410,6 +421,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
     setPhase('gameover');
     setLapBanner(null);
     setCountInNum(null);
+    lastAssistKeyRef.current = '';
+    setNextAssistMidis([]);
     if (!practiceModeRef.current && !rewardGivenRef.current && scoreRef.current > 0) {
       rewardGivenRef.current = true;
       onFinishScore(scoreRef.current);
@@ -991,6 +1004,27 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
             }
           }
           ballsRef.current = nextBalls;
+
+          // Update next-key assist highlight (lowest unbounced ball's chord/step)
+          if (assistOnRef.current) {
+            let lowestBall: Ball | null = null;
+            for (const b of nextBalls) {
+              if (!b.bounced && (!lowestBall || b.y > lowestBall.y)) {
+                lowestBall = b;
+              }
+            }
+            const midis = lowestBall
+              ? nextBalls
+                  .filter((b) => !b.bounced && b.stepId === lowestBall!.stepId)
+                  .map((b) => b.midi)
+                  .sort((a, b) => a - b)
+              : [];
+            const keyStr = midis.join(',');
+            if (keyStr !== lastAssistKeyRef.current) {
+              lastAssistKeyRef.current = keyStr;
+              setNextAssistMidis(midis);
+            }
+          }
         }
 
         // Sparks & floating texts
@@ -1296,14 +1330,30 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {phase === 'playing' && (
-              <button
-                type="button"
-                onClick={finishGame}
-                className="px-2 py-1 rounded-full bg-black/30 hover:bg-black/45 text-[10px] font-black flex items-center gap-1"
-              >
-                <Square className="w-2.5 h-2.5 fill-current" />
-                終了
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setAssistOn((v) => !v);
+                  }}
+                  className={`px-2 py-1 rounded-full text-[10px] font-black transition-all ${
+                    assistOn
+                      ? 'bg-amber-300 text-amber-950 shadow-xs'
+                      : 'bg-black/30 text-amber-100/80 border border-white/25'
+                  }`}
+                >
+                  💡アシスト{assistOn ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={finishGame}
+                  className="px-2 py-1 rounded-full bg-black/30 hover:bg-black/45 text-[10px] font-black flex items-center gap-1"
+                >
+                  <Square className="w-2.5 h-2.5 fill-current" />
+                  終了
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1550,18 +1600,17 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   </div>
                 )}
 
-                {/* Start Tempo & Accompaniment (Melody only) */}
-                {!isDrumMode && (
-                  <div className="rounded-lg bg-slate-900/95 border border-slate-800 p-1.5 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9.5px] font-black text-amber-200">⏱ 開始テンポ</span>
+                {/* Start Tempo, Accompaniment & Key Assist */}
+                <div className="rounded-lg bg-slate-900/95 border border-slate-800 p-1.5 space-y-1">
+                  <div className="grid grid-cols-2 gap-1">
+                    {!isDrumMode && (
                       <button
                         type="button"
                         onClick={() => {
                           playSfx('tap');
                           setAccompanimentOn((v) => !v);
                         }}
-                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border transition-all ${
+                        className={`py-1 px-1 rounded-md text-[9px] font-black border transition-all ${
                           accompanimentOn
                             ? 'bg-sky-400 text-sky-950 border-sky-200'
                             : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -1569,28 +1618,49 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                       >
                         {accompanimentOn ? '🎼 伴奏ON' : '🔇 伴奏OFF'}
                       </button>
-                    </div>
-                    <div className="grid grid-cols-5 gap-0.5">
-                      {START_TEMPO_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => {
-                            playSfx('tap');
-                            setStartTempo(opt.value);
-                          }}
-                          className={`py-1 rounded text-[9px] font-black tabular-nums transition-all ${
-                            startTempo === opt.value
-                              ? 'bg-amber-400 text-amber-950'
-                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                          }`}
-                        >
-                          {opt.label.replace('×', '')}
-                        </button>
-                      ))}
-                    </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSfx('tap');
+                        setAssistOn((v) => !v);
+                      }}
+                      className={`py-1 px-1 rounded-md text-[9px] font-black border transition-all ${
+                        isDrumMode ? 'col-span-2' : ''
+                      } ${
+                        assistOn
+                          ? 'bg-amber-300 text-amber-950 border-amber-200'
+                          : 'bg-slate-800 text-slate-400 border-slate-700'
+                      }`}
+                    >
+                      {assistOn ? '💡 アシストON' : '💡 アシストOFF'}
+                    </button>
                   </div>
-                )}
+                  {!isDrumMode && (
+                    <>
+                      <div className="text-[9px] font-black text-amber-200/90">⏱ 開始テンポ</div>
+                      <div className="grid grid-cols-5 gap-0.5">
+                        {START_TEMPO_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              playSfx('tap');
+                              setStartTempo(opt.value);
+                            }}
+                            className={`py-1 rounded text-[9px] font-black tabular-nums transition-all ${
+                              startTempo === opt.value
+                                ? 'bg-amber-400 text-amber-950'
+                                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            }`}
+                          >
+                            {opt.label.replace('×', '')}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
 
                 {/* High Score Mini Badge */}
                 <div className="mt-auto flex items-center justify-between px-1.5 py-1 rounded-lg bg-slate-900/80 border border-slate-800 text-[9.5px] text-slate-300">
@@ -1805,6 +1875,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           >
             {activeWhiteKeys.map((k) => {
               const state = litKeys[k.midi];
+              const isAssistTarget =
+                phase === 'playing' && assistOn && nextAssistMidis.includes(k.midi);
               return (
                 <button
                   key={k.midi}
@@ -1822,9 +1894,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                         ? 'bg-rose-400 border-rose-600 text-white scale-[0.97]'
                         : state === 'press'
                           ? 'bg-amber-200 border-amber-400 text-amber-950 scale-[0.98]'
-                          : 'bg-white border-stone-300 text-stone-700 active:bg-amber-100'
+                          : isAssistTarget
+                            ? 'bg-amber-200 border-amber-500 text-amber-950 ring-2 ring-amber-400 shadow-[inset_0_0_12px_rgba(245,158,11,0.55)]'
+                            : 'bg-white border-stone-300 text-stone-700 active:bg-amber-100'
                   }`}
                 >
+                  {isAssistTarget && (
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping mb-auto mt-1.5" />
+                  )}
                   <span
                     className={`${useTwoOctaves ? 'w-2 h-2 mb-0.5' : 'w-2.5 h-2.5 mb-1'} rounded-full`}
                     style={{ backgroundColor: isDrumMode ? k.drumColor : k.color }}
@@ -1843,6 +1920,8 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
           {/* Black Keys Overlay */}
           {activeBlackKeys.map((bk) => {
             const state = litKeys[bk.midi];
+            const isAssistTarget =
+              phase === 'playing' && assistOn && nextAssistMidis.includes(bk.midi);
             const widthPct = boardOctaves === 3 ? 3.5 : boardOctaves === 2 ? 5.2 : 8.8;
             return (
               <button
@@ -1870,9 +1949,14 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                       ? 'bg-rose-500 text-white scale-95'
                       : state === 'press'
                         ? 'bg-amber-500 text-stone-950'
-                        : 'bg-stone-950 text-amber-200 active:bg-stone-700'
+                        : isAssistTarget
+                          ? 'bg-amber-400 text-amber-950 border-yellow-200 ring-2 ring-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.9)]'
+                          : 'bg-stone-950 text-amber-200 active:bg-stone-700'
                 }`}
               >
+                {isAssistTarget && (
+                  <span className="w-2 h-2 rounded-full bg-white animate-ping mb-auto mt-1" />
+                )}
                 {showBlackLabels && (
                   <>
                     <span

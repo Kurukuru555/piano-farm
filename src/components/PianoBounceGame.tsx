@@ -167,6 +167,7 @@ interface Ball {
   stepId: number;
   midi: number;
   drumMidi: number;
+  isBlack: boolean;
   label: string;
   color: string;
   x: number;
@@ -582,6 +583,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   stepId,
                   midi: kDef.midi,
                   drumMidi: kDef.drumMidi,
+                  isBlack: kDef.isBlack,
                   label: kDef.drumLabel,
                   color: kDef.drumColor,
                   x: kDef.xRatio,
@@ -639,6 +641,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   stepId,
                   midi: chosen.midi,
                   drumMidi: chosen.drumMidi,
+                  isBlack: chosen.isBlack,
                   label: chosen.solfege,
                   color: chosen.color,
                   x: chosen.xRatio,
@@ -830,29 +833,57 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
 
           if (inZone) {
             ctx.beginPath();
-            ctx.arc(px, py, radius + 4.5, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+            ctx.arc(px, py, radius + (b.isBlack ? 7 : 4.5), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.38)';
             ctx.fill();
           }
 
-          ctx.beginPath();
-          ctx.arc(px, py, radius, 0, Math.PI * 2);
-          ctx.fillStyle = b.color;
-          ctx.fill();
-          ctx.lineWidth = 2.2;
-          ctx.strokeStyle = '#ffffff';
-          ctx.stroke();
+          if (b.isBlack) {
+            // Black-key ball: unmistakable thick black circle + crisp outer white rim + colored inner ring!
+            ctx.beginPath();
+            ctx.arc(px, py, radius + 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = '#09090b';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.stroke();
 
-          ctx.beginPath();
-          ctx.arc(px - radius * 0.28, py - radius * 0.32, radius * 0.24, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255,255,255,0.45)';
-          ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px, py, radius - 0.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#18181b';
+            ctx.fill();
+            ctx.lineWidth = 2.6;
+            ctx.strokeStyle = b.color;
+            ctx.stroke();
 
-          ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px - radius * 0.28, py - radius * 0.32, radius * 0.2, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.28)';
+            ctx.fill();
+
+            ctx.fillStyle = '#fef08a';
+          } else {
+            // White-key ball: bright solid color + crisp white rim
+            ctx.beginPath();
+            ctx.arc(px, py, radius, 0, Math.PI * 2);
+            ctx.fillStyle = b.color;
+            ctx.fill();
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(px - radius * 0.28, py - radius * 0.32, radius * 0.24, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.45)';
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+          }
+
           const fontSize =
             b.label.length >= 4
-              ? Math.max(9, Math.round(radius * 0.55))
-              : Math.max(11, Math.round(radius * 0.72));
+              ? Math.max(8.5, Math.round(radius * 0.52))
+              : Math.max(10.5, Math.round(radius * 0.68));
           ctx.font = `900 ${fontSize}px sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
@@ -1363,7 +1394,7 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                   left: `calc(${bk.xRatio * 100}% - ${widthPct / 2}%)`,
                   width: `${widthPct}%`,
                 }}
-                className={`absolute top-1 h-[56%] rounded-b-md border border-stone-700 z-10 flex items-end justify-center pb-1 font-black transition-all ${
+                className={`absolute top-1 h-[56%] rounded-b-md border border-stone-600 z-10 flex flex-col items-center justify-end pb-1 font-black transition-all ${
                   useTwoOctaves
                     ? 'text-[6.5px]'
                     : isDrumMode
@@ -1376,10 +1407,20 @@ export const PianoBounceGame: React.FC<PianoBounceGameProps> = ({
                       ? 'bg-rose-500 text-white scale-95'
                       : state === 'press'
                         ? 'bg-amber-500 text-stone-950'
-                        : 'bg-stone-900 text-stone-200 active:bg-stone-700'
+                        : 'bg-stone-950 text-amber-200 active:bg-stone-700'
                 }`}
               >
-                {showBlackLabels ? (isDrumMode ? bk.drumLabel : bk.solfege) : ''}
+                {showBlackLabels && (
+                  <>
+                    <span
+                      className="w-1.5 h-1.5 rounded-full mb-0.5 border border-white/60"
+                      style={{ backgroundColor: isDrumMode ? bk.drumColor : bk.color }}
+                    />
+                    <span className="leading-none">
+                      {isDrumMode ? bk.drumLabel : bk.solfege}
+                    </span>
+                  </>
+                )}
               </button>
             );
           })}

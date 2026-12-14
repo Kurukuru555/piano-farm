@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Clock,
   FastForward,
+  Lock,
   Music,
   Volume2,
   VolumeX,
@@ -56,6 +57,8 @@ const BLACK_KEYS = [
   { note: 70, afterWhiteIdx: 12 },
 ];
 
+const DEBUG_PASSCODE = '5896';
+
 export const DebugPanel: React.FC<DebugPanelProps> = ({
   debugMinutes,
   currentMinutesOfDay,
@@ -70,9 +73,31 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   onAddDebugCoins,
 }) => {
   const [open, setOpen] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [passInput, setPassInput] = useState('');
+  const [passError, setPassError] = useState(false);
   const [velocity, setVelocity] = useState(85);
   const [randomVelocity, setRandomVelocity] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
+
+  const handleUnlockSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passInput.trim() === DEBUG_PASSCODE) {
+      setUnlocked(true);
+      setPassInput('');
+      setPassError(false);
+    } else {
+      setPassError(true);
+      setPassInput('');
+    }
+  };
+
+  const handleLock = () => {
+    setUnlocked(false);
+    setOpen(false);
+    setPassInput('');
+    setPassError(false);
+  };
 
   const sliderVal =
     debugMinutes !== null
@@ -108,18 +133,74 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
     <div className="mt-4 rounded-2xl border border-stone-300/90 bg-stone-900/90 text-stone-100 shadow-md overflow-hidden">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setOpen((o) => !o);
+          setPassError(false);
+        }}
         className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold hover:bg-stone-800/80 transition-colors"
       >
         <span className="flex items-center gap-2">
-          <Wrench className="w-3.5 h-3.5 text-amber-400" />
-          デバッグ・テスト用パネル（ピアノ実機なしでテスト可能）
+          {unlocked ? (
+            <Wrench className="w-3.5 h-3.5 text-amber-400" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-stone-400" />
+          )}
+          デバッグ・テスト用パネル
         </span>
         {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </button>
 
-      {open && (
+      {open && !unlocked && (
+        <form
+          onSubmit={handleUnlockSubmit}
+          className="px-3.5 pb-4 pt-3 border-t border-stone-700/80 text-xs space-y-2.5"
+        >
+          <div className="flex items-center gap-1.5 text-stone-300 font-bold">
+            <Lock className="w-3.5 h-3.5 text-amber-400" />
+            パスコードを入力してください
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={8}
+              value={passInput}
+              onChange={(e) => {
+                setPassInput(e.target.value);
+                if (passError) setPassError(false);
+              }}
+              placeholder="パスコード"
+              autoComplete="off"
+              className="flex-1 rounded-xl bg-stone-800 border border-stone-600 px-3 py-2 text-sm text-white tracking-widest focus:outline-none focus:border-amber-400"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-xs shrink-0 active:scale-95"
+            >
+              解除
+            </button>
+          </div>
+          {passError && (
+            <div className="text-[11px] font-bold text-rose-400">
+              パスコードが違います
+            </div>
+          )}
+        </form>
+      )}
+
+      {open && unlocked && (
         <div className="px-3.5 pb-4 pt-2 space-y-3.5 border-t border-stone-700/80 text-xs">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleLock}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[10px] font-bold text-stone-300"
+            >
+              <Lock className="w-3 h-3" />
+              ロックして閉じる
+            </button>
+          </div>
           {/* 1. Onscreen Piano Keyboard */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-1.5">

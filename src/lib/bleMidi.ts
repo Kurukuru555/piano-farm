@@ -29,14 +29,31 @@ export interface BleMidiConnection {
  * Encodes a 2- or 3-byte MIDI message into a BLE-MIDI GATT packet.
  */
 export function encodeBleMidiPacket(midiBytes: number[]): Uint8Array<ArrayBuffer> {
+  return encodeBleMidiBatch([midiBytes]);
+}
+
+/**
+ * Encodes 1..4 MIDI messages into a single BLE-MIDI GATT packet (<= 20-byte MTU).
+ * Prevents Android Chrome "GATT operation already in progress" errors on chords & fast runs!
+ */
+export function encodeBleMidiBatch(messages: number[][]): Uint8Array<ArrayBuffer> {
   const ts = Date.now() & 0x1fff;
   const header = 0x80 | ((ts >> 7) & 0x3f);
   const tsLow = 0x80 | (ts & 0x7f);
-  const arr = new Uint8Array(new ArrayBuffer(2 + midiBytes.length));
+
+  let totalLen = 1;
+  for (const m of messages) {
+    totalLen += 1 + m.length;
+  }
+
+  const arr = new Uint8Array(new ArrayBuffer(totalLen));
   arr[0] = header;
-  arr[1] = tsLow;
-  for (let i = 0; i < midiBytes.length; i++) {
-    arr[2 + i] = midiBytes[i] & 0xff;
+  let offset = 1;
+  for (const m of messages) {
+    arr[offset++] = tsLow;
+    for (let i = 0; i < m.length; i++) {
+      arr[offset++] = m[i] & 0xff;
+    }
   }
   return arr;
 }
@@ -443,17 +460,65 @@ export async function connectBleMidi(
 
   report('connected', `${deviceName} に接続しました！鍵盤を弾いてみてください`);
 
+  // Serialized + microtask-batched BLE-MIDI GATT writer:
+  // Coalesces simultaneous chord notes into 1 BLE packet and prevents Android Chrome
+  // "GATT operation already in progress" rejections!
+  const writeQueue: number[][] = [];
+  let isWriting = false;
+  let flushScheduled = false;
+
+  const flushWriteQueue = async () => {
+    flushScheduled = false;
+    if (isWriting || !characteristic || !device.gatt?.connected) return;
+    isWriting = true;
+    try {
+      while (writeQueue.length > 0 && device.gatt?.connected) {
+        // Pack up to 4 messages (<= 17 bytes, safely within 20-byte default BLE MTU)
+        const batch: number[][] = [];
+        let bytesUsed = 1;
+        while (writeQueue.length > 0 && batch.length < 4) {
+          const next = writeQueue[0];
+          if (bytesUsed + 1 + next.length > 20) break;
+          writeQueue.shift();
+          batch.push(next);
+          bytesUsed += 1 + next.length;
+        }
+        if (batch.length === 0) break;
+        const pkt = encodeBleMidiBatch(batch);
+        try {
+          if (typeof characteristic.writeValueWithoutResponse === 'function') {
+            await characteristic.writeValueWithoutResponse(pkt);
+          } else if (typeof characteristic.writeValue === 'function') {
+            await characteristic.writeValue(pkt);
+          }
+        } catch {
+          // Brief backoff if GATT stack was momentarily busy
+          await sleep(12);
+        }
+      }
+    } finally {
+      isWriting = false;
+      if (writeQueue.length > 0 && device.gatt?.connected && !flushScheduled) {
+        flushScheduled = true;
+        queueMicrotask(() => {
+          void flushWriteQueue();
+        });
+      }
+    }
+  };
+
   const sendMidi = (midiBytes: number[]) => {
     if (!characteristic || !device.gatt?.connected) return;
-    const pkt = encodeBleMidiPacket(midiBytes);
-    try {
-      if (typeof characteristic.writeValueWithoutResponse === 'function') {
-        characteristic.writeValueWithoutResponse(pkt).catch(() => {});
-      } else if (typeof characteristic.writeValue === 'function') {
-        characteristic.writeValue(pkt).catch(() => {});
-      }
-    } catch {
-      // Ignore transient BLE write queue errors
+    // Cap queue to prevent runaway lag if disconnected mid-song
+    if (writeQueue.length > 120) {
+      writeQueue.splice(0, writeQueue.length - 80);
+    }
+    writeQueue.push(midiBytes);
+    if (!isWriting && !flushScheduled) {
+      flushScheduled = true;
+      queueMicrotask(() => {
+        void flushWriteQueue();
+      });
     }
   };
 

@@ -6,6 +6,8 @@ import {
   Cable,
   CheckCircle2,
   Loader2,
+  Mic,
+  MicOff,
   Monitor,
   Smartphone,
   X,
@@ -25,6 +27,10 @@ interface BleConnectModalProps {
   onConnectWsBridge: () => void;
   onConnectWebMidi: () => void;
   onDisconnect: () => void;
+  micConnected: boolean;
+  micError: string | null;
+  onConnectMic: () => void;
+  onDisconnectMic: () => void;
   onClose: () => void;
 }
 
@@ -40,6 +46,10 @@ export const BleConnectModal: React.FC<BleConnectModalProps> = ({
   onConnectWsBridge,
   onConnectWebMidi,
   onDisconnect,
+  micConnected,
+  micError,
+  onConnectMic,
+  onDisconnectMic,
   onClose,
 }) => {
   const env = getMidiEnvironmentStatus();
@@ -188,6 +198,53 @@ export const BleConnectModal: React.FC<BleConnectModalProps> = ({
                 </button>
               )}
             </>
+          )}
+        </div>
+
+        {/* Acoustic Piano Microphone Section */}
+        <div className="rounded-2xl bg-violet-50/90 border border-violet-200 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-black text-violet-950">
+              <Mic className="w-4 h-4 text-violet-600 shrink-0" />
+              アコースティックピアノ（マイク入力）
+            </div>
+            {micConnected && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black">
+                入力中
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-violet-900/80 leading-relaxed">
+            Bluetooth不要！スマホのマイクで生ピアノの音を聞き取り、
+            <span className="font-extrabold">野菜育成・ピノまる成長・練習記録</span>
+            に反映します（ミニゲーム・MIDI録音には反応しません）。
+          </p>
+          {micError && (
+            <div className="rounded-xl bg-rose-100 border border-rose-300 px-2.5 py-1.5 text-[11px] font-bold text-rose-800">
+              {micError}
+            </div>
+          )}
+          {micConnected ? (
+            <button
+              type="button"
+              onClick={onDisconnectMic}
+              className="w-full py-2.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black flex items-center justify-center gap-2 active:scale-95"
+            >
+              <MicOff className="w-4 h-4" />
+              マイク入力を停止する
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={connecting}
+              onClick={async () => {
+                await onConnectMic();
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:bg-stone-300 text-white text-xs font-black flex items-center justify-center gap-2 shadow-sm active:scale-95"
+            >
+              <Mic className="w-4 h-4" />
+              🎤 マイク入力をはじめる（生ピアノ対応）
+            </button>
           )}
         </div>
 

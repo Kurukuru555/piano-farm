@@ -9,6 +9,7 @@ import {
   SHOP_ITEMS,
 } from '../data/catalog';
 import { DESTINATION_MAP, getWorldBonuses } from '../data/worldMap';
+import { AcousticPianoMic, formatMicError } from '../lib/acousticMic';
 import {
   BleMidiConnection,
   connectBleMidi,
@@ -86,6 +87,16 @@ export function usePianoFarm() {
   });
   const [midiPacketCount, setMidiPacketCount] = useState(0);
   const bleConnectionRef = useRef<BleMidiConnection | null>(null);
+
+  // Acoustic Piano Microphone state (farm growth & Pinomaru EXP only)
+  const [micConnected, setMicConnected] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [micSensitivity, setMicSensitivity] = useState(0.55);
+  const [micError, setMicError] = useState<string | null>(null);
+  const acousticMicRef = useRef<AcousticPianoMic | null>(null);
+
+  // Real-time practice duration tracker (accumulates inter-keystroke intervals <= 10s)
+  const lastKeystrokePerfMsRef = useRef<number | null>(null);
 
   // Real-time MIDI analysis refs & derived state
   const noteWindowRef = useRef<NoteRecord[]>([]);
@@ -300,11 +311,12 @@ export function usePianoFarm() {
   const effectiveDateRef = useRef(effectiveDate);
   effectiveDateRef.current = effectiveDate;
 
-  // Core MIDI event processor (used by BLE-MIDI and Debug tools)
+  // Core MIDI event processor (used by BLE-MIDI, Acoustic Mic, and Debug tools)
   const processMidiEvents = useCallback(
-    (events: MidiEvent[], options?: { suppressParticles?: boolean }) => {
+    (events: MidiEvent[], options?: { suppressParticles?: boolean; farmOnly?: boolean }) => {
       if (events.length === 0) return;
 
+      const farmOnly = Boolean(options?.farmOnly);
       let noteOnCount = 0;
       let latestNote: { note: number; velocity: number } | null = null;
       let totalGrowthFactor = 0;
@@ -313,7 +325,7 @@ export function usePianoFarm() {
       const batchPerfNow = performance.now();
 
       for (const ev of events) {
-        if (isRecordingRef.current) {
+        if (!farmOnly && isRecordingRef.current) {
           let offsetMs: number;
           const wallOffsetMs = Math.max(0, batchPerfNow - recordingStartPerfRef.current);
 
@@ -390,15 +402,17 @@ export function usePianoFarm() {
             activeNotesRef.current.delete(ev.note);
           }
         } else if (ev.type === 'noteOn') {
-          for (const listener of liveNoteListenersRef.current) {
-            try {
-              listener(ev.note, ev.velocity);
-            } catch {
-              // ignore
+          if (!farmOnly) {
+            for (const listener of liveNoteListenersRef.current) {
+              try {
+                listener(ev.note, ev.velocity);
+              } catch {
+                // ignore
+              }
             }
           }
 
-          if (metronomeRunningRef.current && metronomeEngineRef.current) {
+          if (!farmOnly && metronomeRunningRef.current && metronomeEngineRef.current) {
             const hitPerf = performance.now();
             // Deduplicate simultaneous chord notes within 35ms as one rhythmic onset
             if (hitPerf - lastRhythmOnsetPerfRef.current > 35) {
@@ -458,6 +472,21 @@ export function usePianoFarm() {
       }
 
       if (noteOnCount === 0) return;
+
+      // Accumulate estimated practice duration: count active inter-keystroke intervals (<= 10s)
+      let addedPracticeSec = 0;
+      const prevKeyPerf = lastKeystrokePerfMsRef.current;
+      if (prevKeyPerf !== null) {
+        const gapSec = (batchPerfNow - prevKeyPerf) / 1000;
+        if (gapSec > 0 && gapSec <= 10) {
+          addedPracticeSec = gapSec;
+        } else if (gapSec > 10) {
+          addedPracticeSec = 1;
+        }
+      } else {
+        addedPracticeSec = 1;
+      }
+      lastKeystrokePerfMsRef.current = batchPerfNow;
 
       setIsSpamming(spamDetected);
       if (latestNote) setLastNoteInfo(latestNote);
@@ -579,6 +608,7 @@ export function usePianoFarm() {
           keystrokes: 0,
           pointsEarned: 0,
           bestExpressiveness: 0,
+          practiceSeconds: 0,
         };
 
         const prevMascot = getMascotProgress(prev.mascotExp);
@@ -610,6 +640,7 @@ export function usePianoFarm() {
               keystrokes: prevLog.keystrokes + noteOnCount,
               pointsEarned: prevLog.pointsEarned + totalPointsApplied,
               bestExpressiveness: Math.max(prevLog.bestExpressiveness, breakdown.total),
+              practiceSeconds: (prevLog.practiceSeconds ?? 0) + addedPracticeSec,
             },
           },
         };
@@ -659,6 +690,9 @@ export function usePianoFarm() {
           }
         );
         bleConnectionRef.current = conn;
+        acousticMicRef.current?.stop();
+        setMicConnected(false);
+        setMicLevel(0);
         setBleConnected(true);
         setBleDeviceName(conn.deviceName);
         showToast(`🎹 ${conn.deviceName} に接続しました！`);
@@ -687,6 +721,9 @@ export function usePianoFarm() {
         (p) => setBleProgress(p)
       );
       bleConnectionRef.current = conn;
+      acousticMicRef.current?.stop();
+      setMicConnected(false);
+      setMicLevel(0);
       setBleConnected(true);
       setBleDeviceName(conn.deviceName);
       showToast(`🎹 ${conn.deviceName} に接続しました！`);
@@ -728,6 +765,9 @@ export function usePianoFarm() {
           }
         );
         bleConnectionRef.current = conn;
+        acousticMicRef.current?.stop();
+        setMicConnected(false);
+        setMicLevel(0);
         setBleConnected(true);
         setBleDeviceName(conn.deviceName);
         showToast('🔌 Python BLE-MIDIブリッジに接続しました！');
@@ -752,10 +792,73 @@ export function usePianoFarm() {
     showToast('Bluetooth MIDIを切断しました');
   }, [showToast]);
 
-  // Cleanup BLE, playback & metronome on unmount
+  // Acoustic Piano Microphone connect / disconnect (farm growth & Pinomaru EXP only)
+  const connectAcousticMic = useCallback(async () => {
+    setMicError(null);
+    try {
+      // Stop BLE-MIDI if active so keystrokes are never double-counted
+      if (bleConnectionRef.current) {
+        bleConnectionRef.current.disconnect();
+        bleConnectionRef.current = null;
+        setBleConnected(false);
+        setBleDeviceName(null);
+      }
+
+      if (!acousticMicRef.current) {
+        acousticMicRef.current = new AcousticPianoMic();
+      }
+      acousticMicRef.current.setSensitivity(micSensitivity);
+
+      await acousticMicRef.current.start({
+        onStrike: (strike) => {
+          processMidiEvents(
+            [
+              {
+                type: 'noteOn',
+                note: strike.note,
+                velocity: strike.velocity,
+                timestamp: strike.timestamp,
+                bleTimestamp: 0,
+              },
+            ],
+            { farmOnly: true }
+          );
+        },
+        onLevel: (level) => {
+          setMicLevel(level);
+        },
+      });
+
+      setMicConnected(true);
+      showToast('🎤 アコースティックピアノ（マイク入力）を開始しました！');
+    } catch (err) {
+      const msg = formatMicError(err);
+      setMicError(msg);
+      setMicConnected(false);
+      setMicLevel(0);
+      showToast(msg);
+    }
+  }, [micSensitivity, processMidiEvents, showToast]);
+
+  const disconnectAcousticMic = useCallback(() => {
+    acousticMicRef.current?.stop();
+    setMicConnected(false);
+    setMicLevel(0);
+    setMicError(null);
+    showToast('🎤 マイク入力を停止しました');
+  }, [showToast]);
+
+  const updateMicSensitivity = useCallback((value: number) => {
+    const clamped = Math.max(0.1, Math.min(1.0, value));
+    setMicSensitivity(clamped);
+    acousticMicRef.current?.setSensitivity(clamped);
+  }, []);
+
+  // Cleanup BLE, mic, playback & metronome on unmount
   useEffect(() => {
     return () => {
       bleConnectionRef.current?.disconnect();
+      acousticMicRef.current?.stop();
       playbackEngineRef.current?.stop();
       pinomaruPlayerRef.current?.stop();
       metronomeEngineRef.current?.stop();
@@ -1628,6 +1731,13 @@ export function usePianoFarm() {
     connectViaWebMidi,
     connectViaWsBridge,
     disconnectBluetooth,
+    micConnected,
+    micLevel,
+    micSensitivity,
+    micError,
+    connectAcousticMic,
+    disconnectAcousticMic,
+    updateMicSensitivity,
     plantSeed,
     harvestPlot,
     clearWitheredPlot,

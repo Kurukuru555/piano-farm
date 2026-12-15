@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { CROPS, QUALITY_LIST, QUALITY_MAP } from '../data/catalog';
 import { MASCOT_STAGES, MascotProgressInfo } from '../lib/mascot';
+import { formatPracticeDuration, getEstimatedPracticeSeconds } from '../lib/practiceTime';
 import {
   downloadRecordingAsMidi,
   PLAYBACK_TONES,
@@ -145,11 +146,17 @@ export const LogTab: React.FC<LogTabProps> = ({
           今日の練習記録
         </div>
 
-        <div className="mt-2.5 grid grid-cols-3 gap-2">
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5 text-center">
             <div className="text-[10px] font-bold text-emerald-800">今日の打鍵</div>
             <div className="text-lg font-black text-emerald-950 tabular-nums mt-0.5">
               {todayLog.keystrokes.toLocaleString()}
+            </div>
+          </div>
+          <div className="rounded-xl bg-violet-50 border border-violet-200 p-2.5 text-center">
+            <div className="text-[10px] font-bold text-violet-800">今日の推定練習時間</div>
+            <div className="text-lg font-black text-violet-950 tabular-nums mt-0.5">
+              {formatPracticeDuration(getEstimatedPracticeSeconds(todayLog))}
             </div>
           </div>
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-center">

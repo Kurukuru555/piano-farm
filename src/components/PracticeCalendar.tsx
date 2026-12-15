@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Flame, Sparkles } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Clock, Flame, Sparkles } from 'lucide-react';
+import { formatPracticeDuration, getEstimatedPracticeSeconds } from '../lib/practiceTime';
 import { playSfx } from '../lib/sfx';
 import { DailyPracticeLog } from '../types/game';
 
@@ -74,31 +75,41 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
     let practicedDays = 0;
     let hanamaruDays = 0;
     let totalKeys = 0;
+    let totalSeconds = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const k = toDateKey(viewYear, viewMonth, d);
       const log = dailyLogs[k];
       if (log && log.keystrokes > 0) {
         practicedDays++;
         totalKeys += log.keystrokes;
+        totalSeconds += getEstimatedPracticeSeconds(log);
         if (log.keystrokes >= DAILY_GOAL_KEYSTROKES) hanamaruDays++;
       }
     }
-    return { practicedDays, hanamaruDays, totalKeys };
+    return { practicedDays, hanamaruDays, totalKeys, totalSeconds };
   }, [dailyLogs, daysInMonth, viewMonth, viewYear]);
 
   // Last 7 days bar chart data
   const last7Days = useMemo(() => {
     const [y, m, d] = todayKey.split('-').map(Number);
     const base = new Date(y, (m || 1) - 1, d || 1);
-    const items: Array<{ key: string; label: string; keystrokes: number; isToday: boolean }> = [];
+    const items: Array<{
+      key: string;
+      label: string;
+      keystrokes: number;
+      seconds: number;
+      isToday: boolean;
+    }> = [];
     for (let offset = 6; offset >= 0; offset--) {
       const dt = new Date(base);
       dt.setDate(base.getDate() - offset);
       const key = toDateKey(dt.getFullYear(), dt.getMonth(), dt.getDate());
+      const log = dailyLogs[key];
       items.push({
         key,
         label: `${dt.getMonth() + 1}/${dt.getDate()}`,
-        keystrokes: dailyLogs[key]?.keystrokes || 0,
+        keystrokes: log?.keystrokes || 0,
+        seconds: getEstimatedPracticeSeconds(log),
         isToday: offset === 0,
       });
     }
@@ -132,9 +143,8 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
 
   const selectedLog = dailyLogs[selectedDateKey];
   const selectedTier = getStampTier(selectedLog?.keystrokes || 0);
-  const estMinutes = selectedLog
-    ? Math.max(1, Math.round((selectedLog.keystrokes / DAILY_GOAL_KEYSTROKES) * 15))
-    : 0;
+  const selectedSeconds = getEstimatedPracticeSeconds(selectedLog);
+  const selectedDurationLabel = formatPracticeDuration(selectedSeconds);
 
   return (
     <div className="rounded-2xl bg-white/92 border border-amber-200 p-3.5 shadow-xs space-y-3">
@@ -169,12 +179,20 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
       </div>
 
       {/* Monthly Summary Pills */}
-      <div className="grid grid-cols-3 gap-1.5 text-center text-[10px] font-bold">
+      <div className="grid grid-cols-2 gap-1.5 text-center text-[10px] font-bold">
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 py-1.5">
           <div className="text-emerald-700">今月の練習日</div>
           <div className="text-sm font-black text-emerald-950 tabular-nums">
             {monthStats.practicedDays}
             <span className="text-[10px] font-bold"> / {daysInMonth}日</span>
+          </div>
+        </div>
+        <div className="rounded-xl bg-sky-50 border border-sky-200 py-1.5">
+          <div className="text-sky-700 flex items-center justify-center gap-0.5">
+            <Clock className="w-3 h-3" /> 今月の推定練習時間
+          </div>
+          <div className="text-sm font-black text-sky-950 tabular-nums">
+            {formatPracticeDuration(monthStats.totalSeconds)}
           </div>
         </div>
         <div className="rounded-xl bg-amber-50 border border-amber-200 py-1.5">
@@ -210,7 +228,7 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
 
         <div className="grid grid-cols-7 gap-1">
           {Array.from({ length: firstWeekday }).map((_, i) => (
-            <div key={`empty-${i}`} className="h-10" />
+            <div key={`empty-${i}`} className="h-12" />
           ))}
 
           {Array.from({ length: daysInMonth }).map((_, idx) => {
@@ -218,6 +236,8 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
             const dateKey = toDateKey(viewYear, viewMonth, day);
             const log = dailyLogs[dateKey];
             const tier = getStampTier(log?.keystrokes || 0);
+            const daySeconds = getEstimatedPracticeSeconds(log);
+            const dayTimeCompact = formatPracticeDuration(daySeconds, true);
             const isToday = dateKey === todayKey;
             const isSelected = dateKey === selectedDateKey;
 
@@ -229,7 +249,7 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
                   playSfx('tap');
                   setSelectedDateKey(dateKey);
                 }}
-                className={`relative h-10 rounded-xl border flex flex-col items-center justify-center transition-all active:scale-95 ${tier.cellClass} ${
+                className={`relative h-12 rounded-xl border flex flex-col items-center justify-center transition-all active:scale-95 ${tier.cellClass} ${
                   isSelected
                     ? 'ring-2 ring-amber-500 ring-offset-1 z-10'
                     : isToday
@@ -240,9 +260,14 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
                 <span className="text-[10px] font-extrabold leading-none tabular-nums">
                   {day}
                 </span>
-                <span className="text-xs leading-none mt-0.5 min-h-[14px]">
+                <span className="text-[11px] leading-none mt-0.5 min-h-[12px]">
                   {tier.emoji}
                 </span>
+                {dayTimeCompact && (
+                  <span className="text-[8px] font-extrabold leading-none mt-0.5 tabular-nums opacity-90">
+                    {dayTimeCompact}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -266,10 +291,18 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
             </span>
           </div>
           {selectedLog && selectedLog.keystrokes > 0 ? (
-            <div className="text-[11px] text-stone-600 mt-0.5 tabular-nums">
-              {selectedLog.keystrokes.toLocaleString()}打鍵（約{estMinutes}分） ・ 成長{' '}
-              {Math.floor(selectedLog.pointsEarned).toLocaleString()}pt ・ 最高表現力{' '}
-              {selectedLog.bestExpressiveness}点
+            <div className="text-[11px] text-stone-600 mt-1 space-y-0.5 tabular-nums">
+              <div className="font-extrabold text-sky-800 flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                推定練習時間：{selectedDurationLabel}
+                <span className="text-[10px] font-semibold text-stone-500">
+                  （{selectedLog.keystrokes.toLocaleString()}打鍵）
+                </span>
+              </div>
+              <div>
+                成長 {Math.floor(selectedLog.pointsEarned).toLocaleString()}pt ・ 最高表現力{' '}
+                {selectedLog.bestExpressiveness}点
+              </div>
             </div>
           ) : (
             <div className="text-[11px] text-stone-500 mt-0.5">
@@ -319,11 +352,14 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
                   />
                 </div>
                 <span
-                  className={`text-[9px] font-bold tabular-nums ${
+                  className={`text-[9px] font-bold tabular-nums leading-tight ${
                     d.isToday ? 'text-emerald-700 font-black' : 'text-stone-500'
                   }`}
                 >
                   {d.label}
+                </span>
+                <span className="text-[8px] font-bold text-sky-700 tabular-nums leading-none min-h-[9px]">
+                  {d.seconds > 0 ? formatPracticeDuration(d.seconds, true) : ''}
                 </span>
               </div>
             );

@@ -6,6 +6,7 @@ import {
   Flame,
   Lightbulb,
   LightbulbOff,
+  Mic,
   Moon,
   Sun,
   Sunset,
@@ -19,6 +20,7 @@ interface HeaderProps {
   bleConnected: boolean;
   bleConnecting: boolean;
   bleDeviceName: string | null;
+  micConnected: boolean;
   onConnectBle: () => void;
   onDisconnectBle: () => void;
   timePower: TimePowerInfo;
@@ -37,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
   bleConnected,
   bleConnecting,
   bleDeviceName,
+  micConnected,
   onConnectBle,
   onDisconnectBle,
   timePower,
@@ -74,21 +77,23 @@ export const Header: React.FC<HeaderProps> = ({
                   isNight ? 'text-indigo-300' : 'text-stone-500'
                 }`}
               >
-                PX-S1100 BLE-MIDI
+                {micConnected ? '🎤 アコースティックマイク' : 'PX-S1100 BLE-MIDI'}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={bleConnected ? onDisconnectBle : onConnectBle}
+            onClick={bleConnected || micConnected ? onDisconnectBle : onConnectBle}
             disabled={bleConnecting}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all active:scale-95 shrink-0 ${
               bleConnected
                 ? 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/30'
-                : bleConnecting
-                  ? 'bg-sky-200 text-sky-800'
-                  : 'bg-sky-500 hover:bg-sky-600 text-white shadow-sm shadow-sky-500/30'
+                : micConnected
+                  ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/30'
+                  : bleConnecting
+                    ? 'bg-sky-200 text-sky-800'
+                    : 'bg-sky-500 hover:bg-sky-600 text-white shadow-sm shadow-sky-500/30'
             }`}
           >
             {bleConnecting ? (
@@ -102,6 +107,11 @@ export const Header: React.FC<HeaderProps> = ({
                 <span className="max-w-[110px] truncate">
                   {bleDeviceName || '接続済み'}
                 </span>
+              </>
+            ) : micConnected ? (
+              <>
+                <Mic className="w-3.5 h-3.5" />
+                <span>マイク入力中</span>
               </>
             ) : (
               <>

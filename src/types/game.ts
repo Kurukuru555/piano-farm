@@ -105,6 +105,7 @@ export interface DailyPracticeLog {
   keystrokes: number;
   pointsEarned: number;
   bestExpressiveness: number;
+  practiceSeconds?: number; // accumulated real-time practice duration in seconds
 }
 
 export interface EncyclopediaEntry {

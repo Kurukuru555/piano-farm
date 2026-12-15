@@ -89,6 +89,7 @@ export default function App() {
           bleConnected={farm.bleConnected}
           bleConnecting={farm.bleConnecting}
           bleDeviceName={farm.bleDeviceName}
+          micConnected={farm.micConnected}
           onConnectBle={() => setBleModalOpen(true)}
           onDisconnectBle={() => setBleModalOpen(true)}
           timePower={farm.timePower}
@@ -171,6 +172,11 @@ export default function App() {
                 onStartRecording={farm.startRecording}
                 onStopRecording={farm.stopRecording}
                 onGoToLog={() => setActiveTab('log')}
+                micConnected={farm.micConnected}
+                micLevel={farm.micLevel}
+                micSensitivity={farm.micSensitivity}
+                onChangeMicSensitivity={farm.updateMicSensitivity}
+                onDisconnectMic={farm.disconnectAcousticMic}
               />
             </div>
           )}
@@ -327,6 +333,10 @@ export default function App() {
           onConnectWsBridge={() => farm.connectViaWsBridge('ws://localhost:8765')}
           onConnectWebMidi={farm.connectViaWebMidi}
           onDisconnect={farm.disconnectBluetooth}
+          micConnected={farm.micConnected}
+          micError={farm.micError}
+          onConnectMic={farm.connectAcousticMic}
+          onDisconnectMic={farm.disconnectAcousticMic}
           onClose={() => setBleModalOpen(false)}
         />
       )}

@@ -9,28 +9,28 @@ export interface ReleaseNoteItem {
  * Users who checked "次回から表示しない" for an older version will automatically
  * see the notice again when APP_VERSION changes.
  */
-export const APP_VERSION = '2026.12.15.4';
+export const APP_VERSION = '2026.12.15.5';
 export const RELEASE_DATE = '2026年12月15日';
-export const RELEASE_TITLE = '最上級を原典スコアから忠実再現＆半透明ピアノロール延長！';
+export const RELEASE_TITLE = 'アコースティックピアノ（マイク入力）対応＆推定練習時間をカレンダー記録！';
 
 export const RELEASE_ITEMS: ReleaseNoteItem[] = [
   {
-    emoji: '👑',
-    title: '最上級4曲を Mutopia Project 原典スコアから忠実再現！',
+    emoji: '🎤',
+    title: 'アコースティックピアノ（マイク入力）に対応！',
     detail:
-      'バッハ前奏曲ハ長調・エリーゼのために・月光ソナタ第1楽章・ショパン ノクターンOp.9-2を原典MIDIから抽出！「🖐右手 / 🤚左手 / 👐両手」を切り替えて練習＆お手本再生できます。',
+      '右上の「ピアノ接続」からマイク入力をONにすると、Bluetooth不要で生ピアノの音から野菜育成・ピノまる成長・練習記録ができます！畑タブに音量メーターと感度スライダーも表示されます。',
+  },
+  {
+    emoji: '⏱️',
+    title: '毎日の推定練習時間をカレンダーに自動記録',
+    detail:
+      '演奏中の打鍵間隔から実際の練習時間を自動計測！ログタブのカレンダー各日・月間合計・直近7日間グラフに練習時間が表示されるようになりました。',
   },
   {
     emoji: '🎹',
-    title: '鍵盤を上まで半透明延長（ピアノロールガイド）',
+    title: 'ピノまるの演奏会をBluetooth MIDIでも安定再生',
     detail:
-      '白鍵・黒鍵のレーンが上に向かって半透明で伸びるようになり、どの鍵盤に玉が落ちてくるか一目で分かるようになりました！',
-  },
-  {
-    emoji: '📱',
-    title: '曲選択画面を横画面2ペインに最適化',
-    detail:
-      '左に設定サイドバー、右に広い曲リストを配置して選びやすくしました。',
+      'Android ChromeでのBluetooth MIDI送信を最適化し、和音や速いフレーズも電子ピアノ本体から途切れず綺麗に鳴るようになりました。',
   },
 ];
 

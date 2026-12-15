@@ -5,6 +5,7 @@ import {
   Droplets,
   Lock,
   Mic,
+  MicOff,
   Moon,
   Plus,
   ShieldCheck,
@@ -52,6 +53,11 @@ interface FarmTabProps {
   onStartRecording: () => void;
   onStopRecording: () => void;
   onGoToLog: () => void;
+  micConnected: boolean;
+  micLevel: number;
+  micSensitivity: number;
+  onChangeMicSensitivity: (val: number) => void;
+  onDisconnectMic: () => void;
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -88,6 +94,11 @@ export const FarmTab: React.FC<FarmTabProps> = ({
   onStartRecording,
   onStopRecording,
   onGoToLog,
+  micConnected,
+  micLevel,
+  micSensitivity,
+  onChangeMicSensitivity,
+  onDisconnectMic,
 }) => {
   const isNight = timePower.isSleepTime;
   const currentQualityInfo = QUALITY_MAP[expressiveness.rank];
@@ -99,6 +110,63 @@ export const FarmTab: React.FC<FarmTabProps> = ({
 
   return (
     <div className="space-y-3">
+      {/* Acoustic Piano Microphone Control Bar (shown only when mic is active) */}
+      {micConnected && (
+        <div
+          className={`rounded-2xl border p-3 shadow-xs space-y-2 ${
+            isNight
+              ? 'bg-violet-950/85 border-violet-700/80 text-violet-100'
+              : 'bg-violet-50/95 border-violet-300 text-violet-950'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-black min-w-0">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <Mic className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+              <span className="truncate">アコースティックマイク入力中</span>
+            </div>
+            <button
+              type="button"
+              onClick={onDisconnectMic}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-extrabold shrink-0 active:scale-95"
+            >
+              <MicOff className="w-3 h-3" />
+              停止
+            </button>
+          </div>
+
+          {/* Live Volume Meter */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-bold opacity-75 shrink-0">音量</span>
+            <div className="flex-1 h-2 rounded-full bg-violet-200/80 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75"
+                style={{ width: `${Math.max(2, Math.round(micLevel * 100))}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Sensitivity Slider */}
+          <div className="flex items-center gap-2 text-[10px] font-bold">
+            <span className="opacity-75 shrink-0">感度</span>
+            <span className="opacity-60">低</span>
+            <input
+              type="range"
+              min={0.1}
+              max={1.0}
+              step={0.05}
+              value={micSensitivity}
+              onChange={(e) => onChangeMicSensitivity(Number(e.target.value))}
+              className="flex-1 accent-violet-600 h-1.5"
+            />
+            <span className="opacity-60">高</span>
+            <span className="tabular-nums w-8 text-right font-extrabold">
+              {Math.round(micSensitivity * 100)}%
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Live Performance Monitor (Music-stand friendly) */}
       <div
         className={`rounded-2xl border p-3 shadow-xs backdrop-blur-sm ${

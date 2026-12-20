@@ -3,6 +3,8 @@ import { SkyPhase } from '../types/game';
 export interface TimePowerInfo {
   multiplier: number; // 0.00 to 2.00
   isSleepTime: boolean;
+  isGameTime: boolean; // 06:00 (360) .. 20:29 (1229); locked from 20:30 to 05:59
+  gameTimeStatusText: string;
   skyPhase: SkyPhase;
   phaseLabel: string;
   remainingTo21Text: string;
@@ -78,9 +80,29 @@ export function getTimePowerInfo(date: Date): TimePowerInfo {
 
   const formattedTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
 
+  // Mini-games are available strictly from 06:00 (360) until 20:30 (1230)
+  const isGameTime = minutesOfDay >= 360 && minutesOfDay < 1230;
+  let gameTimeStatusText = '';
+  if (isGameTime) {
+    const minsLeft = 1230 - minutesOfDay;
+    const h = Math.floor(minsLeft / 60);
+    const m = minsLeft % 60;
+    gameTimeStatusText =
+      h > 0
+        ? `20:30まで あと${h}時間${m.toString().padStart(2, '0')}分`
+        : `20:30まで あと${m}分`;
+  } else {
+    const minsUntil6 = minutesOfDay >= 1230 ? 1440 - minutesOfDay + 360 : 360 - minutesOfDay;
+    const h = Math.floor(minsUntil6 / 60);
+    const m = minsUntil6 % 60;
+    gameTimeStatusText = `朝6:00まで あと${h}時間${m.toString().padStart(2, '0')}分`;
+  }
+
   return {
     multiplier,
     isSleepTime,
+    isGameTime,
+    gameTimeStatusText,
     skyPhase,
     phaseLabel,
     remainingTo21Text,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BarChart3, Gamepad2, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
 import { BleConnectModal } from './components/BleConnectModal';
 import { CoinJumpGame } from './components/CoinJumpGame';
@@ -63,6 +63,15 @@ export default function App() {
   const farm = usePianoFarm();
   const wakeLock = useWakeLock(true);
   const isNight = farm.timePower.isSleepTime;
+  const isGameTime = farm.timePower.isGameTime;
+
+  // Automatically close any open mini-game when outside 06:00..20:30
+  useEffect(() => {
+    if (!isGameTime) {
+      setBounceGameOpen(false);
+      setMarioMode('closed');
+    }
+  }, [isGameTime]);
 
   const handleSelectSeed = (cropId: CropId) => {
     if (seedModalPlot === null) return;
@@ -184,13 +193,22 @@ export default function App() {
           {activeTab === 'game' && (
             <GameTab
               isNight={isNight}
+              isGameTime={isGameTime}
+              gameTimeStatusText={farm.timePower.gameTimeStatusText}
+              formattedTime={farm.timePower.formattedTime}
               bleConnected={farm.bleConnected}
               bounceHighScore={farm.state.bounceHighScore}
               coinJumpHighScore={farm.state.coinJumpHighScore}
               marioClearedCodes={farm.state.marioClearedCodes}
-              onOpenBounce={() => setBounceGameOpen(true)}
-              onOpenMarioAdventure={() => setMarioMode('adventure')}
-              onOpenCoinJump={() => setMarioMode('coin')}
+              onOpenBounce={() => {
+                if (isGameTime) setBounceGameOpen(true);
+              }}
+              onOpenMarioAdventure={() => {
+                if (isGameTime) setMarioMode('adventure');
+              }}
+              onOpenCoinJump={() => {
+                if (isGameTime) setMarioMode('coin');
+              }}
             />
           )}
 
@@ -342,7 +360,7 @@ export default function App() {
       )}
 
       {/* Piano Bounce Mini-Game Modal */}
-      {bounceGameOpen && (
+      {isGameTime && bounceGameOpen && (
         <PianoBounceGame
           bleConnected={farm.bleConnected}
           highScore={farm.state.bounceHighScore}
@@ -354,7 +372,7 @@ export default function App() {
       )}
 
       {/* Mario 15-Stage Adventure / Coin Jump Modals */}
-      {marioMode === 'adventure' && (
+      {isGameTime && marioMode === 'adventure' && (
         <MarioAdventureGame
           bleConnected={farm.bleConnected}
           clearedCodes={farm.state.marioClearedCodes}
@@ -365,7 +383,7 @@ export default function App() {
         />
       )}
 
-      {marioMode === 'coin' && (
+      {isGameTime && marioMode === 'coin' && (
         <CoinJumpGame
           bleConnected={farm.bleConnected}
           highScore={farm.state.coinJumpHighScore}

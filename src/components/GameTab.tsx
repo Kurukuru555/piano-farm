@@ -1,9 +1,12 @@
 import React from 'react';
-import { Coins, Gamepad2, Music, Play, Sparkles, Trophy } from 'lucide-react';
+import { Clock, Coins, Gamepad2, Lock, Moon, Music, Play, Sparkles, Trophy } from 'lucide-react';
 import { playSfx } from '../lib/sfx';
 
 interface GameTabProps {
   isNight: boolean;
+  isGameTime: boolean;
+  gameTimeStatusText: string;
+  formattedTime: string;
   bleConnected: boolean;
   bounceHighScore: number;
   coinJumpHighScore: number;
@@ -15,6 +18,9 @@ interface GameTabProps {
 
 export const GameTab: React.FC<GameTabProps> = ({
   isNight,
+  isGameTime,
+  gameTimeStatusText,
+  formattedTime,
   bleConnected,
   bounceHighScore,
   coinJumpHighScore,
@@ -55,16 +61,57 @@ export const GameTab: React.FC<GameTabProps> = ({
             {bleConnected ? '🎹 PX-S1100連携' : '📱 スマホ音源'}
           </span>
         </div>
+
+        {/* Game Hours Status Row */}
+        <div
+          className={`mt-2.5 flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-bold ${
+            isGameTime
+              ? isNight
+                ? 'bg-indigo-950/70 text-indigo-200 border border-indigo-800/70'
+                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-indigo-950/90 text-amber-200 border border-indigo-700'
+          }`}
+        >
+          <span className="flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            あそべる時間：6:00〜20:30
+          </span>
+          <span className="tabular-nums font-extrabold">{gameTimeStatusText}</span>
+        </div>
       </div>
+
+      {/* Out-of-hours Lock Banner */}
+      {!isGameTime && (
+        <div className="rounded-2xl bg-indigo-950/95 border-2 border-indigo-600/80 p-4 text-indigo-100 shadow-md flex items-start gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-indigo-800/80 flex items-center justify-center shrink-0">
+            <Moon className="w-5 h-5 text-amber-300" />
+          </div>
+          <div className="space-y-1 text-xs">
+            <div className="text-sm font-black text-amber-200">
+              ゲームはおやすみ時間です（現在 {formattedTime}）
+            </div>
+            <p className="leading-relaxed opacity-90">
+              ミニゲームは <strong>朝 6:00 〜 夜 20:30</strong> のあいだだけ遊べます。
+              またあした朝6:00から遊ぼうね！（{gameTimeStatusText}）
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 1. Piano Bounce */}
       <button
         type="button"
+        disabled={!isGameTime}
         onClick={() => {
+          if (!isGameTime) return;
           playSfx('tap');
           onOpenBounce();
         }}
-        className="w-full rounded-3xl bg-gradient-to-br from-indigo-500 via-purple-500 to-fuchsia-600 hover:from-indigo-600 hover:to-fuchsia-700 text-white p-4 shadow-md text-left active:scale-[0.98] transition-all"
+        className={`w-full rounded-3xl bg-gradient-to-br from-indigo-500 via-purple-500 to-fuchsia-600 text-white p-4 shadow-md text-left transition-all ${
+          isGameTime
+            ? 'hover:from-indigo-600 hover:to-fuchsia-700 active:scale-[0.98]'
+            : 'opacity-45 grayscale cursor-not-allowed'
+        }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -91,8 +138,17 @@ export const GameTab: React.FC<GameTabProps> = ({
             <span className="px-2 py-0.5 rounded-full bg-emerald-400/30">🌱 練習モード</span>
           </div>
           <span className="px-3 py-1.5 rounded-xl bg-white text-indigo-700 text-xs font-black flex items-center gap-1 shrink-0 shadow-xs">
-            <Play className="w-3.5 h-3.5 fill-current" />
-            あそぶ
+            {isGameTime ? (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                あそぶ
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5" />
+                6:00〜20:30
+              </>
+            )}
           </span>
         </div>
       </button>
@@ -100,11 +156,17 @@ export const GameTab: React.FC<GameTabProps> = ({
       {/* 2. Mario Chord Adventure */}
       <button
         type="button"
+        disabled={!isGameTime}
         onClick={() => {
+          if (!isGameTime) return;
           playSfx('tap');
           onOpenMarioAdventure();
         }}
-        className="w-full rounded-3xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 hover:from-rose-600 hover:to-amber-600 text-white p-4 shadow-md text-left active:scale-[0.98] transition-all"
+        className={`w-full rounded-3xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 text-white p-4 shadow-md text-left transition-all ${
+          isGameTime
+            ? 'hover:from-rose-600 hover:to-amber-600 active:scale-[0.98]'
+            : 'opacity-45 grayscale cursor-not-allowed'
+        }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -130,8 +192,17 @@ export const GameTab: React.FC<GameTabProps> = ({
             <span className="px-2 py-0.5 rounded-full bg-amber-300/30">🔥 全15面</span>
           </div>
           <span className="px-3 py-1.5 rounded-xl bg-white text-rose-600 text-xs font-black flex items-center gap-1 shrink-0 shadow-xs">
-            <Play className="w-3.5 h-3.5 fill-current" />
-            あそぶ
+            {isGameTime ? (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                あそぶ
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5" />
+                6:00〜20:30
+              </>
+            )}
           </span>
         </div>
       </button>
@@ -139,11 +210,17 @@ export const GameTab: React.FC<GameTabProps> = ({
       {/* 3. Mario Coin Jump */}
       <button
         type="button"
+        disabled={!isGameTime}
         onClick={() => {
+          if (!isGameTime) return;
           playSfx('tap');
           onOpenCoinJump();
         }}
-        className="w-full rounded-3xl bg-gradient-to-br from-amber-400 via-yellow-500 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-amber-950 p-4 shadow-md text-left active:scale-[0.98] transition-all"
+        className={`w-full rounded-3xl bg-gradient-to-br from-amber-400 via-yellow-500 to-orange-500 text-amber-950 p-4 shadow-md text-left transition-all ${
+          isGameTime
+            ? 'hover:from-amber-500 hover:to-orange-600 active:scale-[0.98]'
+            : 'opacity-45 grayscale cursor-not-allowed'
+        }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -175,8 +252,17 @@ export const GameTab: React.FC<GameTabProps> = ({
             </span>
           </div>
           <span className="px-3 py-1.5 rounded-xl bg-amber-950 text-amber-100 text-xs font-black flex items-center gap-1 shrink-0 shadow-xs">
-            <Play className="w-3.5 h-3.5 fill-current" />
-            あそぶ
+            {isGameTime ? (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                あそぶ
+              </>
+            ) : (
+              <>
+                <Lock className="w-3.5 h-3.5" />
+                6:00〜20:30
+              </>
+            )}
           </span>
         </div>
       </button>

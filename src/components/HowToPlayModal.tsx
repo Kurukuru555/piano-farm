@@ -1,69 +1,9 @@
 import React from 'react';
-import { HelpCircle, X } from 'lucide-react';
+import { ArrowRight, HelpCircle, X } from 'lucide-react';
 
 interface HowToPlayModalProps {
   onClose: () => void;
 }
-
-const GUIDE_SECTIONS = [
-  {
-    emoji: '🎹',
-    title: '① ピアノをつなごう（電子ピアノも生ピアノもOK！）',
-    color: 'bg-sky-50 border-sky-200',
-    points: [
-      '右上の「ピアノ接続」ボタンから、電子ピアノ（Bluetooth MIDI）や USB接続 ができます。',
-      '生ピアノ（アコースティックピアノ）のおうちは「🎤 マイク入力をはじめる」をタップするだけでOK！',
-    ],
-  },
-  {
-    emoji: '☀️',
-    title: '② 太陽パワー＆おやすみタイム',
-    color: 'bg-amber-50 border-amber-200',
-    points: [
-      '朝 6:00〜15:00 は「太陽パワー ×2.00倍」！早い時間に練習するほどぐんぐん育ちます。',
-      '夜 21:00〜翌 5:59 はおやすみタイム（成長ストップ）。ミニゲームは 朝 6:00〜夜 20:30 まで遊べます。',
-    ],
-  },
-  {
-    emoji: '🥚',
-    title: '③ 音のタマゴ＆おんぷ精霊（全30種＋キラ色違い）',
-    color: 'bg-emerald-50 border-emerald-200',
-    points: [
-      'ピアノを弾くとタマゴがあたたまり、100%で「おんぷ精霊」が誕生します！',
-      '高い音・低い音・和音・表現力（強弱やペダル）・時間帯（朝／夕方）によって生まれる精霊が変わるよ。',
-      '「精霊」タブでニックネームをつけたり、最大5匹をお部屋に招待してコイン獲得をアップできます（同じ精霊は★5までパワーアップ！）。',
-    ],
-  },
-  {
-    emoji: '🏡',
-    title: '④ お部屋づくり・着せ替え・おやつタイム',
-    color: 'bg-rose-50 border-rose-200',
-    points: [
-      'お部屋のピノまるや精霊をタップするとおしゃべりしてくれるよ！',
-      '「🍰 おやつ」をあげると、なかよし度がアップ！大好物を見つけると2倍よろこんでくれます。',
-      '「コーデ」タブで壁紙・床・家具（増築で最大12枠！）・ピノまるの帽子やメガネ・マントを自由にカスタマイズできます。',
-    ],
-  },
-  {
-    emoji: '🎰',
-    title: '⑤ ガチャ＆きょうのセレクトショップ',
-    color: 'bg-purple-50 border-purple-200',
-    points: [
-      '練習を 20分 つづけるごとに「🎟️ ガチャチケット」を1枚プレゼント（チケは無制限で引けるよ！）。',
-      'コインでのガチャは1日10回まで。ピノまるが Lv.40 / 50 / 60 / 70 / 85 / 100 になると新しい限定レア家具＆衣装もどんどん解放されます！',
-    ],
-  },
-  {
-    emoji: '🎵',
-    title: '⑥ ピノまるの進化＆演奏会・リアルピアノ録音再生',
-    color: 'bg-indigo-50 border-indigo-200',
-    points: [
-      '練習するほどピノまるがレベルアップ（全8段階・Lv.100）！進化するとオリジナル曲を演奏してくれます。',
-      '「演奏を録音」で残した曲は、「ログ」タブから横画面のリアルピアノ映像（ハンマー＆弦 ／ 光るピアノロール切替）で鑑賞できます。',
-      '毎日の打鍵数と推定練習時間は「ログ」のカレンダーに自動記録されるので、💮はなまるを集めよう！',
-    ],
-  },
-];
 
 export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
   return (
@@ -84,7 +24,7 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
                 ぴのまるの音楽ハウス あそびかた
               </h2>
               <p className="text-[10px] font-bold text-stone-500">
-                毎日のピアノ練習で、お部屋もピノまるもにぎやかに♪
+                1日20分のピアノで、お部屋もピノまるも豪華にしよう♪
               </p>
             </div>
           </div>
@@ -99,26 +39,105 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({ onClose }) => {
         </div>
 
         {/* Body */}
-        <div className="p-3.5 overflow-y-auto space-y-2.5 flex-1">
-          {GUIDE_SECTIONS.map((sec) => (
-            <div
-              key={sec.title}
-              className={`rounded-2xl border p-3 space-y-1.5 ${sec.color}`}
-            >
-              <div className="text-xs font-black text-stone-800 flex items-center gap-1.5">
-                <span className="text-base leading-none">{sec.emoji}</span>
-                <span>{sec.title}</span>
-              </div>
-              <ul className="space-y-1 text-[11px] font-bold text-stone-700 leading-relaxed pl-1">
-                {sec.points.map((pt, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-emerald-600 shrink-0">•</span>
-                    <span>{pt}</span>
-                  </li>
-                ))}
-              </ul>
+        <div className="p-3.5 overflow-y-auto space-y-3 flex-1 text-stone-800">
+          {/* 3-Step Visual Loop */}
+          <div className="rounded-2xl bg-white border-2 border-emerald-300 p-3 space-y-2 shadow-2xs">
+            <div className="text-[11px] font-black text-emerald-800 text-center">
+              ✨ ざっくり！あそびの3ステップ
             </div>
-          ))}
+            <div className="flex items-center justify-between gap-1 text-center">
+              <div className="flex-1 rounded-xl bg-sky-50 border border-sky-200 p-2">
+                <div className="text-xl leading-none">🎹</div>
+                <div className="text-[10.5px] font-black mt-1">1. ひく</div>
+                <div className="text-[9px] font-bold text-stone-500">電子・生ピアノ</div>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <div className="flex-1 rounded-xl bg-amber-50 border border-amber-200 p-2">
+                <div className="text-xl leading-none">💰🥚</div>
+                <div className="text-[10.5px] font-black mt-1">2. 貯まる・育つ</div>
+                <div className="text-[9px] font-bold text-stone-500">お金＆タマゴ</div>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <div className="flex-1 rounded-xl bg-rose-50 border border-rose-200 p-2">
+                <div className="text-xl leading-none">🏡🎰</div>
+                <div className="text-[10.5px] font-black mt-1">3. 遊ぶ・飾る</div>
+                <div className="text-[9px] font-bold text-stone-500">ガチャ＆模様替え</div>
+              </div>
+            </div>
+          </div>
+
+          {/* How to Earn Coins */}
+          <div className="rounded-2xl bg-amber-100/80 border-2 border-amber-300 p-3 space-y-1.5">
+            <div className="text-xs font-black text-amber-950 flex items-center gap-1.5">
+              <span className="text-base">💰</span>
+              お金（コイン）＆ガチャチケの稼ぎ方
+            </div>
+            <div className="space-y-1 text-[11px] font-bold text-stone-800 leading-relaxed">
+              <div>
+                • <strong>ピアノを弾くだけで自動で増える！</strong>（20分で 約1,000〜2,000G）
+              </div>
+              <div>
+                • <strong>表現力「極」で ×1.5倍！</strong> お部屋に精霊を呼ぶとさらにアップ！
+              </div>
+              <div>
+                • <strong>タマゴがかえると +150〜300G！</strong> ガチャかぶりでも最大+500G！
+              </div>
+              <div className="text-rose-700 font-black">
+                • 🎟️ 練習 <strong>20分ごと</strong> に「ガチャチケ1枚」を無料プレゼント！
+              </div>
+            </div>
+          </div>
+
+          {/* What Grows */}
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3 space-y-2">
+            <div className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
+              <span className="text-base">🌱</span>
+              弾くと育つもの（3つ）
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 text-[11px] font-bold text-stone-700">
+              <div className="rounded-xl bg-white/90 px-2.5 py-1.5 border border-emerald-100">
+                <strong className="text-emerald-800">🥚 音のタマゴ</strong>：弾き方（高音・低音・和音・表現力・朝/夕）で<strong>30種＋✨キラ色違い</strong>の精霊が誕生！
+              </div>
+              <div className="rounded-xl bg-white/90 px-2.5 py-1.5 border border-emerald-100">
+                <strong className="text-amber-700">🎹 ピノまる</strong>：Lv.100まで8段階進化！レベルが上がると<strong>演奏会の曲・限定レア家具・増築</strong>が解放！
+              </div>
+              <div className="rounded-xl bg-white/90 px-2.5 py-1.5 border border-emerald-100">
+                <strong className="text-rose-600">❤️ なかよし度</strong>：お部屋のピノまる＆精霊に<strong>おやつ・パーティー</strong>をあげて仲良くなろう！
+              </div>
+            </div>
+          </div>
+
+          {/* How to Spend Coins */}
+          <div className="rounded-2xl bg-purple-50 border border-purple-200 p-3 space-y-1 text-[11px] font-bold text-stone-700">
+            <div className="text-xs font-black text-purple-950 flex items-center gap-1.5 mb-1">
+              <span className="text-base">🎰</span>
+              貯めたお金の使いみち
+            </div>
+            <div>• <strong>ガチャ＆日替わりショップ</strong>：家具・壁紙・床・ピノまるの着せ替えを集める（コインガチャは1日10回まで／チケは無制限）</div>
+            <div>• <strong>お部屋の増築＆タマゴ枠拡張</strong>：家具を最大12枠、タマゴを最大3個同時に！</div>
+            <div>• <strong>パーティー＆タマゴ応援</strong>：音楽フェスや「✨キラキラの粉」でキラ精霊をねらおう！</div>
+          </div>
+
+          {/* Connection, Time Rules & Replay */}
+          <div className="grid grid-cols-2 gap-2 text-[10.5px] font-bold">
+            <div className="rounded-2xl bg-sky-50 border border-sky-200 p-2.5 space-y-1">
+              <div className="text-xs font-black text-sky-900">🔌 つなぎかた</div>
+              <p className="text-stone-700 leading-snug">
+                右上「ピアノ接続」から電子ピアノ（Bluetooth）または生ピアノ（🎤マイク）を選べます。
+              </p>
+            </div>
+            <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-2.5 space-y-1">
+              <div className="text-xs font-black text-indigo-900">⏰ 時間ルール</div>
+              <p className="text-stone-700 leading-snug">
+                朝6:00〜15:00は成長×2倍！夜21:00〜おやすみ、ゲームは6:00〜20:30まで。
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-amber-200 p-2.5 text-[10.5px] font-bold text-stone-700 leading-snug">
+            <span className="font-black text-stone-900">📼 録音＆カレンダー：</span>
+            「演奏を録音」した曲はログタブから横画面の<strong>リアルピアノ映像（ハンマー＆弦／ピアノロール）</strong>で鑑賞OK！毎日の練習時間も自動で記録されます。
+          </div>
         </div>
 
         {/* Footer */}

@@ -10,7 +10,8 @@ export function getEstimatedPracticeSeconds(log?: DailyPracticeLog | null): numb
   if (typeof log.practiceSeconds === 'number' && log.practiceSeconds > 0) {
     return Math.round(log.practiceSeconds);
   }
-  return Math.max(1, Math.round(log.keystrokes / 1.5));
+  // Fallback for legacy logs (~5,000 keystrokes per 20 min ≈ 4.16 keys/sec)
+  return Math.max(1, Math.round(log.keystrokes / 4.16));
 }
 
 /**

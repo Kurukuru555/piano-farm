@@ -11,7 +11,7 @@ interface PracticeCalendarProps {
 }
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
-const DAILY_GOAL_KEYSTROKES = 2000; // ~20 minutes of active piano practice
+const DAILY_GOAL_KEYSTROKES = 5000; // ~20 minutes of active piano practice
 const DAILY_GOAL_SECONDS = 1200; // 20 minutes
 
 function pad2(n: number): string {
@@ -34,7 +34,7 @@ function getStampTier(keystrokes: number, practiceSeconds = 0): {
       label: 'はなまる（20分達成！）',
     };
   }
-  if (keystrokes >= 600) {
+  if (keystrokes >= 1500) {
     return {
       emoji: '🌿',
       cellClass: 'bg-emerald-200 text-emerald-950 border-emerald-300',
@@ -277,9 +277,9 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
 
         {/* Legend */}
         <div className="mt-2 flex items-center justify-center gap-3 text-[10px] font-bold text-stone-500">
-          <span>🌱 1〜599打鍵</span>
-          <span>🌿 600打鍵〜</span>
-          <span>💮 20分達成！(2,000打鍵)</span>
+          <span>🌱 1〜1,499打鍵</span>
+          <span>🌿 1,500打鍵〜</span>
+          <span>💮 20分達成！(5,000打鍵)</span>
         </div>
       </div>
 
@@ -322,7 +322,7 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
             直近7日間の打鍵グラフ
           </span>
           <span className="text-[10px] font-bold text-emerald-700">
-            点線 = 20分目標 (2,000打鍵)
+            点線 = 20分目標 (5,000打鍵)
           </span>
         </div>
 

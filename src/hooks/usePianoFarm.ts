@@ -1864,8 +1864,8 @@ export function usePianoFarm() {
         tier === 'tea'
           ? { name: '☕ ティーパーティー', cost: 1500, friend: 15, exp: 150, eggPt: 0 }
           : tier === 'sweets'
-            ? { name: '🎂 スイーツパーティー', cost: 5000, friend: 40, exp: 450, eggPt: 150 }
-            : { name: '🎇 伝説の音楽フェス', cost: 20000, friend: 100, exp: 1500, eggPt: 400 };
+            ? { name: '🎂 スイーツパーティー', cost: 5000, friend: 40, exp: 450, eggPt: 500 }
+            : { name: '🎇 伝説の音楽フェス', cost: 20000, friend: 100, exp: 1500, eggPt: 1500 };
 
       if (state.coins < cfg.cost) {
         playSfx('error');
@@ -1921,12 +1921,12 @@ export function usePianoFarm() {
       coins: prev.coins - cost,
       eggs: prev.eggs.map((e, idx) =>
         idx < prev.unlockedEggSlots
-          ? { ...e, progress: Math.min(e.requiredPoints, e.progress + 300) }
+          ? { ...e, progress: Math.min(e.requiredPoints, e.progress + 1000) }
           : e
       ),
     }));
     playSfx('drink');
-    showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +300pt！');
+    showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +1,000pt！');
   }, [state.coins, showToast]);
 
   const buyShinyPowder = useCallback(() => {

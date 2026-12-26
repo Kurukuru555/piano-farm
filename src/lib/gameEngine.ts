@@ -25,7 +25,7 @@ export function getLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export const EGG_REQUIRED_POINTS = 2800; // ~20 min (~2,000 keystrokes) per egg
+export const EGG_REQUIRED_POINTS = 7500; // ~20 min (~5,000 keystrokes) per egg
 export const EGG_SLOT_PRICES: Record<number, number> = {
   2: 15000,
   3: 60000,

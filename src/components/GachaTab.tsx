@@ -308,7 +308,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
             }`}
           >
             <div className="text-xs font-black text-stone-800">🔥 ほっかほかカイロ</div>
-            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +300pt</div>
+            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +1,000pt</div>
             <div className="text-[10.5px] font-black text-orange-700 mt-1">3,000 G</div>
           </button>
 

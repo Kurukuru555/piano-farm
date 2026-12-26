@@ -59,6 +59,13 @@ export function createFreshEgg(slotIndex: number, nowMs = Date.now()) {
   };
 }
 
+export const STARTER_OUTFIT_IDS = [
+  'hat_ribbon',
+  'hat_shady_hoodie',
+  'face_shady_sunglass',
+  'body_shady_furoshiki',
+];
+
 export function createInitialState(nowMs = Date.now()): GameState {
   const seeds = CROPS.reduce(
     (acc, crop) => {
@@ -124,7 +131,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     spirits: {},
     roomSpirits: [],
     ownedHouseItems: ['wp_forest', 'fl_wood', 'fn_plant', 'fn_stool'],
-    ownedOutfits: ['hat_ribbon'],
+    ownedOutfits: [...STARTER_OUTFIT_IDS],
     roomLevel: 1,
     roomConfig: {
       wallpaperId: 'wp_forest',
@@ -209,7 +216,9 @@ export function loadGameState(): GameState {
           ? parsed.ownedHouseItems
           : base.ownedHouseItems,
       ownedOutfits:
-        Array.isArray(parsed.ownedOutfits) ? parsed.ownedOutfits : base.ownedOutfits,
+        Array.isArray(parsed.ownedOutfits)
+          ? Array.from(new Set([...STARTER_OUTFIT_IDS, ...parsed.ownedOutfits]))
+          : base.ownedOutfits,
       roomLevel:
         typeof parsed.roomLevel === 'number'
           ? Math.max(1, Math.min(5, parsed.roomLevel))

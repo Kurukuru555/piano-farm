@@ -47,6 +47,7 @@ import {
   loadGameState,
   ROOM_UPGRADE_TIERS,
   saveGameState,
+  STARTER_OUTFIT_IDS,
   STORAGE_KEY,
 } from '../lib/gameEngine';
 import { getTimePowerInfo } from '../lib/timeCurve';
@@ -1978,7 +1979,7 @@ export function usePianoFarm() {
       spirits: {},
       roomSpirits: [],
       ownedHouseItems: ['wp_forest', 'fl_wood', 'fn_plant', 'fn_stool'],
-      ownedOutfits: ['hat_ribbon'],
+      ownedOutfits: [...STARTER_OUTFIT_IDS],
       roomLevel: 1,
       roomConfig: {
         wallpaperId: 'wp_forest',
@@ -2211,7 +2212,7 @@ export function usePianoFarm() {
           ? ALL_HOUSE_ITEMS.filter(
               (i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLv
             )
-          : OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLv);
+          : OUTFITS.filter((o) => o.price > 0 && (o.minPinomaruLevel ?? 1) <= pinomaruLv);
 
       const ownedSet = new Set(
         poolType === 'house' ? state.ownedHouseItems : state.ownedOutfits

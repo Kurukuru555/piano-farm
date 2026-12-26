@@ -253,6 +253,11 @@ export const FURNITURES: HouseItem[] = [
 ];
 
 export const OUTFITS: OutfitItem[] = [
+  // Starter Shady Set (dropped by Dopagaki Thief!)
+  { id: 'hat_shady_hoodie', name: '不審者パーカー', slot: 'hat', rarity: 'R', emoji: '🧥', description: 'ドパガキどろぼうが落としていった怪しいフード付きパーカー！', price: 0 },
+  { id: 'face_shady_sunglass', name: '不審者サングラス', slot: 'face', rarity: 'R', emoji: '🕶️', description: '青と赤に光るドパガキどろぼうとおそろいの怪しいサングラス！', price: 0 },
+  { id: 'body_shady_furoshiki', name: '不審者ふろしき', slot: 'body', rarity: 'R', emoji: '🎒', description: '緑の唐草もようの大きなふろしき。中身は音符がいっぱい？', price: 0 },
+
   // Hat
   { id: 'hat_ribbon', name: 'あかいリボン', slot: 'hat', rarity: 'N', emoji: '🎀', description: 'ちょこんと可愛い赤いリボン。', price: 250 },
   { id: 'hat_beret', name: '音楽家ベレー帽', slot: 'hat', rarity: 'N', emoji: '🎨', description: '芸術家気分になれるおしゃれベレー。', price: 300 },
@@ -373,7 +378,9 @@ export function getDailySelectShop(
   const paidHouse = ALL_HOUSE_ITEMS.filter(
     (i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLevel
   );
-  const availOutfits = OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLevel);
+  const availOutfits = OUTFITS.filter(
+    (o) => o.price > 0 && (o.minPinomaruLevel ?? 1) <= pinomaruLevel
+  );
   return {
     houseItems: pickUnique(paidHouse, 3, 1),
     outfitItems: pickUnique(availOutfits, 2, 2),

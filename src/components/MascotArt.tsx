@@ -380,6 +380,16 @@ export const MascotArt: React.FC<MascotArtProps> = ({
           {outfit.bodyId === 'body_baton' ? '🪄' : '🎻'}
         </text>
       )}
+      {outfit?.bodyId === 'body_shady_furoshiki' && (
+        <g>
+          {/* Classic green karakusa thief furoshiki sack slung behind Pinomaru */}
+          <ellipse cx="86" cy="76" rx="18" ry="16" fill="#15803d" stroke="#052e16" strokeWidth="2.2" />
+          <path d="M 74 71 Q 86 64 98 71" fill="none" stroke="#86efac" strokeWidth="1.8" strokeDasharray="3 3" />
+          <path d="M 74 81 Q 86 88 98 81" fill="none" stroke="#86efac" strokeWidth="1.8" strokeDasharray="3 3" />
+          <circle cx="80" cy="60" r="4.5" fill="#16a34a" stroke="#052e16" strokeWidth="1.8" />
+          <path d="M 38 72 Q 55 78 76 64" fill="none" stroke="#15803d" strokeWidth="3.2" strokeLinecap="round" />
+        </g>
+      )}
 
       {/* Face Accessories (fitted on eyes / cheeks) */}
       {outfit?.faceId === 'face_glasses' && (
@@ -394,6 +404,16 @@ export const MascotArt: React.FC<MascotArtProps> = ({
           <rect x="35" y="48" width="17" height="11" rx="4" />
           <rect x="58" y="48" width="17" height="11" rx="4" />
           <line x1="52" y1="53" x2="58" y2="53" />
+        </g>
+      )}
+      {outfit?.faceId === 'face_shady_sunglass' && (
+        <g>
+          {/* Neon blue & red shady sunglasses matching Dopagaki Thief */}
+          <rect x="33" y="47" width="19" height="12" rx="2.5" fill="#09090b" stroke="#38bdf8" strokeWidth="2.2" />
+          <rect x="58" y="47" width="19" height="12" rx="2.5" fill="#09090b" stroke="#f43f5e" strokeWidth="2.2" />
+          <line x1="52" y1="52" x2="58" y2="52" stroke="#e2e8f0" strokeWidth="2" />
+          <line x1="36" y1="50" x2="42" y2="50" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+          <line x1="61" y1="50" x2="67" y2="50" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
         </g>
       )}
       {outfit?.faceId === 'face_blush' && (
@@ -499,8 +519,23 @@ export const MascotArt: React.FC<MascotArtProps> = ({
           <ellipse cx="71" cy="27" rx="5" ry="9" fill="#bae6fd" stroke="#0ea5e9" strokeWidth="1.8" />
         </g>
       )}
+      {outfit?.hatId === 'hat_shady_hoodie' && (
+        <g>
+          {/* Deep dark shady hoodie cowl with red trim and hoodie drawstrings */}
+          <path
+            d="M 24 62 Q 22 20 55 18 Q 88 20 86 62 Q 80 34 55 32 Q 30 34 24 62 Z"
+            fill="#1e293b"
+            stroke="#f43f5e"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <line x1="45" y1="71" x2="43" y2="83" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
+          <line x1="65" y1="71" x2="67" y2="83" stroke="#e2e8f0" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
       {outfit?.hatId &&
         ![
+          'hat_shady_hoodie',
           'hat_ribbon',
           'hat_beret',
           'hat_headphone',

@@ -68,7 +68,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
   const unlockedPoolItems = useMemo(() => {
     return pool === 'house'
       ? ALL_HOUSE_ITEMS.filter((i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLevel)
-      : OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLevel);
+      : OUTFITS.filter((o) => o.price > 0 && (o.minPinomaruLevel ?? 1) <= pinomaruLevel);
   }, [pinomaruLevel, pool]);
 
   const ownedInPoolCount = useMemo(() => {

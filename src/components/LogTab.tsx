@@ -195,6 +195,9 @@ export const LogTab: React.FC<LogTabProps> = ({
           </div>
           <span className="text-xs font-bold text-stone-500">{recordings.length} / 30件</span>
         </div>
+        <p className="text-[10.5px] font-bold text-amber-800/85 mt-1">
+          ▶ を押すと、横画面のリアルピアノ映像（ハンマー＆弦 ／ 光るピアノロール切替）で再生します！
+        </p>
 
         {/* Recording Output Target (PX-S1100 vs Phone Speaker) */}
         {bleConnected && (

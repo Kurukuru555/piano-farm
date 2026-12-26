@@ -12,6 +12,7 @@ import { MarketTab } from './components/MarketTab';
 import { MascotCard } from './components/MascotCard';
 import { MetronomePanel } from './components/MetronomePanel';
 import { PianoBounceGame } from './components/PianoBounceGame';
+import { PianoReplayModal } from './components/PianoReplayModal';
 import { SeedModal } from './components/SeedModal';
 import { ShopTab } from './components/ShopTab';
 import { SkyBackdrop } from './components/SkyBackdrop';
@@ -24,7 +25,7 @@ import {
 import { usePianoFarm } from './hooks/usePianoFarm';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isSfxEnabled, playSfx, setSfxEnabled } from './lib/sfx';
-import { CropId, TabId } from './types/game';
+import { CropId, PracticeRecording, TabId } from './types/game';
 
 const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'farm', label: '畑', icon: Sprout },
@@ -41,6 +42,7 @@ export default function App() {
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
+  const [replayRecording, setReplayRecording] = useState<PracticeRecording | null>(null);
   const [updateNoticeOpen, setUpdateNoticeOpen] = useState<boolean>(() =>
     shouldShowUpdateNotice()
   );
@@ -267,7 +269,13 @@ export default function App() {
               bleConnected={farm.bleConnected}
               onChangePlaybackTone={farm.setPlaybackTone}
               onChangeRecordingOutputTarget={farm.setRecordingOutputTarget}
-              onPlayRecording={farm.playRecording}
+              onPlayRecording={(id) => {
+                const rec = farm.state.recordings.find((r) => r.id === id);
+                if (rec) {
+                  farm.stopPlayback();
+                  setReplayRecording(rec);
+                }
+              }}
               onDeleteRecording={farm.deleteRecording}
               onRenameRecording={farm.renameRecording}
               onResetData={farm.resetGameData}
@@ -391,6 +399,19 @@ export default function App() {
           onFinishScore={farm.recordCoinJumpHighScore}
           onSwitchToAdventure={() => setMarioMode('adventure')}
           onClose={() => setMarioMode('closed')}
+        />
+      )}
+
+      {/* Realistic Grand Piano / Glowing Piano Roll Replay Modal */}
+      {replayRecording && (
+        <PianoReplayModal
+          recording={replayRecording}
+          tone={farm.playbackTone}
+          bleConnected={farm.bleConnected}
+          outputTarget={farm.recordingOutputTarget}
+          onChangeOutputTarget={farm.setRecordingOutputTarget}
+          sendMidi={farm.bleConnected ? farm.sendBleMidi : undefined}
+          onClose={() => setReplayRecording(null)}
         />
       )}
 

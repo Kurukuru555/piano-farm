@@ -16,6 +16,125 @@ export const PLAYBACK_TONES: Array<{ id: PlaybackToneId; label: string; emoji: s
   { id: 'chiptune', label: '8bit', emoji: '👾' },
 ];
 
+export interface ReplayNoteSpan {
+  note: number;
+  velocity: number;
+  startMs: number;
+  endMs: number;
+}
+
+export interface ReplayDamperSpan {
+  startMs: number;
+  endMs: number;
+}
+
+export interface ReplayTimeline {
+  totalMs: number;
+  keySpans: ReplayNoteSpan[]; // Physical key press intervals (noteOn -> noteOff)
+  soundSpans: ReplayNoteSpan[]; // Audible string vibration intervals (with damper sustain)
+  damperSpans: ReplayDamperSpan[];
+  minNote: number;
+  maxNote: number;
+}
+
+export interface PlaybackOptions {
+  startOffsetMs?: number;
+  speed?: number; // 0.5 | 0.75 | 1.0
+  onTimeUpdate?: (elapsedMs: number) => void;
+  onLoadingChange?: (loading: boolean) => void;
+}
+
+/**
+ * Builds physical key-press spans, damper-sustained string vibration spans, and
+ * pedal spans from raw recorded MIDI events for 60fps piano replay visualization.
+ */
+export function buildReplayTimeline(recording: PracticeRecording): ReplayTimeline {
+  const sorted = [...recording.events].sort((a, b) => a.offsetMs - b.offsetMs);
+  const totalMs = Math.max(800, recording.durationMs);
+
+  const keySpans: ReplayNoteSpan[] = [];
+  const activeKey = new Map<number, { startMs: number; velocity: number }>();
+
+  const damperSpans: ReplayDamperSpan[] = [];
+  let damperStartMs: number | null = null;
+
+  let minNote = 108;
+  let maxNote = 21;
+
+  for (const ev of sorted) {
+    const t = Math.max(0, ev.offsetMs);
+    if (ev.type === 'noteOn' && ev.note !== undefined) {
+      if (ev.note < minNote) minNote = ev.note;
+      if (ev.note > maxNote) maxNote = ev.note;
+      const prev = activeKey.get(ev.note);
+      if (prev) {
+        keySpans.push({
+          note: ev.note,
+          velocity: prev.velocity,
+          startMs: prev.startMs,
+          endMs: Math.max(prev.startMs + 35, t - 5),
+        });
+      }
+      activeKey.set(ev.note, { startMs: t, velocity: ev.velocity ?? 80 });
+    } else if (ev.type === 'noteOff' && ev.note !== undefined) {
+      const prev = activeKey.get(ev.note);
+      if (prev) {
+        activeKey.delete(ev.note);
+        keySpans.push({
+          note: ev.note,
+          velocity: prev.velocity,
+          startMs: prev.startMs,
+          endMs: Math.max(prev.startMs + 45, t),
+        });
+      }
+    } else if (ev.type === 'damper') {
+      const pressed = Boolean(ev.pressed);
+      if (pressed && damperStartMs === null) {
+        damperStartMs = t;
+      } else if (!pressed && damperStartMs !== null) {
+        damperSpans.push({ startMs: damperStartMs, endMs: Math.max(damperStartMs + 30, t) });
+        damperStartMs = null;
+      }
+    }
+  }
+
+  for (const [note, info] of activeKey.entries()) {
+    keySpans.push({
+      note,
+      velocity: info.velocity,
+      startMs: info.startMs,
+      endMs: Math.max(info.startMs + 120, Math.min(totalMs, info.startMs + 1500)),
+    });
+  }
+  if (damperStartMs !== null) {
+    damperSpans.push({ startMs: damperStartMs, endMs: totalMs });
+  }
+
+  const scheduled = buildScheduledNotes(recording.events, totalMs);
+  const soundSpans: ReplayNoteSpan[] = scheduled.map((s) => ({
+    note: s.note,
+    velocity: s.velocity,
+    startMs: s.startSec * 1000,
+    endMs: s.endSec * 1000,
+  }));
+
+  keySpans.sort((a, b) => a.startMs - b.startMs);
+
+  if (minNote > maxNote) {
+    minNote = 48;
+    maxNote = 72;
+  }
+
+  return {
+    totalMs,
+    keySpans,
+    soundSpans,
+    damperSpans,
+    minNote,
+    maxNote,
+  };
+}
+
 interface ScheduledNote {
   note: number;
   velocity: number;
@@ -259,19 +378,39 @@ export class MidiPlaybackEngine {
     tone: PlaybackToneId,
     onProgress: (ratio: number) => void,
     onEnded: () => void,
-    sendMidi?: (bytes: number[]) => void
+    sendMidi?: (bytes: number[]) => void,
+    options?: PlaybackOptions
   ): void {
     this.stop();
     this.currentTone = tone;
+
+    const speed = Math.max(0.25, Math.min(2.0, options?.speed ?? 1.0));
+    const totalMs = Math.max(600, recording.durationMs);
+    const startOffsetMs = Math.max(0, Math.min(totalMs - 50, options?.startOffsetMs ?? 0));
+    const onTimeUpdate = options?.onTimeUpdate;
+    const onLoadingChange = options?.onLoadingChange;
 
     // If sendMidi is provided, play directly on the connected PX-S1100 piano!
     if (sendMidi) {
       this.isPlaying = true;
       this.activeSendMidi = sendMidi;
-      const totalMs = Math.max(600, recording.durationMs);
       const startPerf = performance.now();
+      const remainingScaledMs = (totalMs - startOffsetMs) / speed;
+
+      // Apply damper state active at startOffsetMs
+      let damperAtStart = false;
+      for (const ev of recording.events) {
+        if (ev.offsetMs <= startOffsetMs && ev.type === 'damper') {
+          damperAtStart = Boolean(ev.pressed);
+        }
+      }
+      if (damperAtStart) {
+        sendMidi([0xb0, 64, 127]);
+      }
 
       for (const ev of recording.events) {
+        if (ev.offsetMs < startOffsetMs) continue;
+        const delayMs = Math.max(0, (ev.offsetMs - startOffsetMs) / speed);
         const tid = window.setTimeout(() => {
           if (!this.isPlaying) return;
           if (ev.type === 'noteOn' && ev.note !== undefined) {
@@ -283,14 +422,19 @@ export class MidiPlaybackEngine {
           } else if (ev.type === 'damper') {
             sendMidi([0xb0, 64, (ev.value ?? (ev.pressed ? 127 : 0)) & 0x7f]);
           }
-        }, Math.max(0, ev.offsetMs));
+        }, delayMs);
         this.midiTimers.push(tid);
       }
 
       const tick = () => {
         if (!this.isPlaying) return;
-        const ratio = Math.min(1, (performance.now() - startPerf) / totalMs);
+        const elapsedMs = Math.min(
+          totalMs,
+          startOffsetMs + (performance.now() - startPerf) * speed
+        );
+        const ratio = Math.min(1, elapsedMs / totalMs);
         onProgress(ratio);
+        onTimeUpdate?.(elapsedMs);
         if (ratio < 1) this.rafId = window.requestAnimationFrame(tick);
       };
       this.rafId = window.requestAnimationFrame(tick);
@@ -298,8 +442,9 @@ export class MidiPlaybackEngine {
       const endTid = window.setTimeout(() => {
         this.stop();
         onProgress(0);
+        onTimeUpdate?.(totalMs);
         onEnded();
-      }, totalMs + 300);
+      }, remainingScaledMs + 300);
       this.midiTimers.push(endTid);
       return;
     }
@@ -309,14 +454,26 @@ export class MidiPlaybackEngine {
 
     const startPlayback = () => {
       if (!this.isPlaying) return;
-      const notes = buildScheduledNotes(recording.events, recording.durationMs);
-      const totalSec = Math.max(
-        0.6,
-        recording.durationMs / 1000,
-        notes.length > 0 ? notes[notes.length - 1].endSec + 0.2 : 0.6
+      onLoadingChange?.(false);
+      const rawNotes = buildScheduledNotes(recording.events, totalMs);
+      const startOffsetSec = startOffsetMs / 1000;
+      const notes: ScheduledNote[] = rawNotes
+        .filter((n) => n.startSec >= startOffsetSec - 0.02)
+        .map((n) => ({
+          note: n.note,
+          velocity: n.velocity,
+          startSec: Math.max(0, (n.startSec - startOffsetSec) / speed),
+          endSec: Math.max(0.05, (n.endSec - startOffsetSec) / speed),
+        }));
+
+      const totalSec = Math.max(0.6, totalMs / 1000);
+      const remainingScaledSec = Math.max(
+        0.1,
+        (totalSec - startOffsetSec) / speed,
+        notes.length > 0 ? notes[notes.length - 1].endSec + 0.15 : 0.1
       );
 
-      const startLeadSec = 0.08;
+      const startLeadSec = 0.06;
       const originAudioTime = ctx.currentTime + startLeadSec;
       const lookaheadSec = 0.25;
       let nextIdx = 0;
@@ -329,9 +486,10 @@ export class MidiPlaybackEngine {
           nextIdx++;
         }
 
-        if (ctx.currentTime >= originAudioTime + totalSec + 0.2) {
+        if (ctx.currentTime >= originAudioTime + remainingScaledSec + 0.15) {
           this.stop();
           onProgress(0);
+          onTimeUpdate?.(totalMs);
           onEnded();
         }
       };
@@ -341,9 +499,11 @@ export class MidiPlaybackEngine {
 
       const updateProgress = () => {
         if (!this.isPlaying) return;
-        const elapsedSec = Math.max(0, ctx.currentTime - originAudioTime);
-        const ratio = Math.min(1, elapsedSec / totalSec);
+        const wallElapsedSec = Math.max(0, ctx.currentTime - originAudioTime);
+        const recElapsedMs = Math.min(totalMs, startOffsetMs + wallElapsedSec * speed * 1000);
+        const ratio = Math.min(1, recElapsedMs / totalMs);
         onProgress(ratio);
+        onTimeUpdate?.(recElapsedMs);
         if (ratio < 1) {
           this.rafId = window.requestAnimationFrame(updateProgress);
         }
@@ -353,8 +513,10 @@ export class MidiPlaybackEngine {
 
     this.isPlaying = true;
     if (tone === 'piano' && !getReadyGrandPiano()) {
+      onLoadingChange?.(true);
       void ensureGrandPianoLoaded(8000).then(() => {
         if (this.isPlaying) startPlayback();
+        else onLoadingChange?.(false);
       });
     } else {
       startPlayback();

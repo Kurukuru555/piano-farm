@@ -27,8 +27,8 @@ export function getLocalDateKey(date: Date): string {
 
 export const EGG_REQUIRED_POINTS = 7500; // ~20 min (~5,000 keystrokes) per egg
 export const EGG_SLOT_PRICES: Record<number, number> = {
-  2: 15000,
-  3: 60000,
+  2: 6000,
+  3: 25000,
 };
 
 export const ROOM_UPGRADE_TIERS: Array<{
@@ -39,10 +39,10 @@ export const ROOM_UPGRADE_TIERS: Array<{
   minPinomaruLevel: number;
 }> = [
   { level: 1, name: '1F 音楽スタジオ', slots: 4, cost: 0, minPinomaruLevel: 1 },
-  { level: 2, name: 'ひろびろスタジオ', slots: 6, cost: 25000, minPinomaruLevel: 1 },
-  { level: 3, name: '2F 星空テラス', slots: 8, cost: 80000, minPinomaruLevel: 45 },
-  { level: 4, name: 'グランドコンサートホール', slots: 10, cost: 200000, minPinomaruLevel: 60 },
-  { level: 5, name: '👑 伝説の音楽パレス', slots: 12, cost: 500000, minPinomaruLevel: 75 },
+  { level: 2, name: 'ひろびろスタジオ', slots: 6, cost: 8000, minPinomaruLevel: 1 },
+  { level: 3, name: '2F 星空テラス', slots: 8, cost: 25000, minPinomaruLevel: 45 },
+  { level: 4, name: 'グランドコンサートホール', slots: 10, cost: 60000, minPinomaruLevel: 60 },
+  { level: 5, name: '👑 伝説の音楽パレス', slots: 12, cost: 150000, minPinomaruLevel: 75 },
 ];
 
 export function createFreshEgg(slotIndex: number, nowMs = Date.now()) {

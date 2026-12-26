@@ -269,9 +269,9 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { id: 'tea', emoji: '☕', label: 'お茶会', sub: 'なかよし+15', cost: 1500 },
-              { id: 'sweets', emoji: '🎂', label: 'スイーツ会', sub: 'なかよし+40', cost: 5000 },
-              { id: 'fes', emoji: '🎇', label: '音楽フェス', sub: '全員+100!', cost: 20000 },
+              { id: 'tea', emoji: '☕', label: 'お茶会', sub: 'なかよし+15', cost: 800 },
+              { id: 'sweets', emoji: '🎂', label: 'スイーツ会', sub: 'なかよし+40', cost: 2500 },
+              { id: 'fes', emoji: '🎇', label: '音楽フェス', sub: '全員+100!', cost: 8000 },
             ] as const
           ).map((p) => (
             <button
@@ -299,27 +299,27 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            disabled={coins < 3000}
+            disabled={coins < 1500}
             onClick={onBuyEggWarmer}
             className={`rounded-2xl border p-2.5 text-left transition-all ${
-              coins >= 3000
+              coins >= 1500
                 ? 'bg-white border-orange-300 hover:bg-orange-50 active:scale-95'
                 : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
             }`}
           >
             <div className="text-xs font-black text-stone-800">🔥 ほっかほかカイロ</div>
-            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +1,000pt</div>
-            <div className="text-[10.5px] font-black text-orange-700 mt-1">3,000 G</div>
+            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +1,500pt</div>
+            <div className="text-[10.5px] font-black text-orange-700 mt-1">1,500 G</div>
           </button>
 
           <button
             type="button"
-            disabled={shinyBoostActive || coins < 8000}
+            disabled={shinyBoostActive || coins < 4000}
             onClick={onBuyShinyPowder}
             className={`rounded-2xl border p-2.5 text-left transition-all ${
               shinyBoostActive
                 ? 'bg-gradient-to-r from-pink-100 to-amber-100 border-pink-400'
-                : coins >= 8000
+                : coins >= 4000
                   ? 'bg-white border-pink-300 hover:bg-pink-50 active:scale-95'
                   : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
             }`}
@@ -329,7 +329,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
               {shinyBoostActive ? '🌟 発動中！次の孵化UP' : '次のタマゴ キラ＆高レアUP'}
             </div>
             <div className="text-[10.5px] font-black text-pink-700 mt-1">
-              {shinyBoostActive ? 'セット済み' : '8,000 G'}
+              {shinyBoostActive ? 'セット済み' : '4,000 G'}
             </div>
           </button>
         </div>

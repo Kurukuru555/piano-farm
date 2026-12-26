@@ -4,6 +4,7 @@ import { BleConnectModal } from './components/BleConnectModal';
 import { CoinJumpGame } from './components/CoinJumpGame';
 import { DebugPanel } from './components/DebugPanel';
 import { DecoTab } from './components/DecoTab';
+import { DopagakiThiefModal } from './components/DopagakiThiefModal';
 import { GachaTab } from './components/GachaTab';
 import { GameTab } from './components/GameTab';
 import { Header } from './components/Header';
@@ -36,10 +37,19 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
   { id: 'log', label: 'ログ', icon: BarChart3 },
 ];
 
+const DOPAGAKI_HEIST_KEY = 'piano_farm_dopagaki_heist_v1';
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('house');
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [dopagakiEventOpen, setDopagakiEventOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DOPAGAKI_HEIST_KEY) !== 'done';
+    } catch {
+      return false;
+    }
+  });
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
   const [replayRecording, setReplayRecording] = useState<PracticeRecording | null>(null);
@@ -432,11 +442,28 @@ export default function App() {
         />
       )}
 
+      {/* One-Time Story Event: Dopagaki Thief Heist & Rebalance Restart */}
+      {dopagakiEventOpen && (
+        <DopagakiThiefModal
+          onConfirmReset={() => {
+            try {
+              localStorage.setItem(DOPAGAKI_HEIST_KEY, 'done');
+            } catch {
+              // ignore
+            }
+            farm.applyDopagakiHeistReset();
+            setDopagakiEventOpen(false);
+          }}
+        />
+      )}
+
       {/* How to Play Guide Modal */}
       {helpModalOpen && <HowToPlayModal onClose={() => setHelpModalOpen(false)} />}
 
       {/* Update Notice Modal */}
-      {updateNoticeOpen && <UpdateNoticeModal onClose={handleCloseUpdateNotice} />}
+      {!dopagakiEventOpen && updateNoticeOpen && (
+        <UpdateNoticeModal onClose={handleCloseUpdateNotice} />
+      )}
     </div>
   );
 }

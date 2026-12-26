@@ -110,6 +110,8 @@ export function usePianoFarm() {
 
   // Real-time practice duration tracker (accumulates inter-keystroke intervals <= 10s)
   const lastKeystrokePerfMsRef = useRef<number | null>(null);
+  // Fractional coin accumulator so 5,000 keystrokes/20min yields ~1,000..1,800G cleanly
+  const coinRemainderRef = useRef<number>(0);
 
   // Real-time MIDI analysis refs & derived state
   const noteWindowRef = useRef<NoteRecord[]>([]);
@@ -649,7 +651,7 @@ export function usePianoFarm() {
           };
         });
 
-        // Earn Note Coins directly from playing (scaled by expressiveness & room spirits bonus)
+        // Earn Note Coins directly from playing (~0.2G/keystroke -> ~1,000..1,800G per 20min / 5,000 keys)
         let spiritCoinPct = 0;
         for (const spId of prev.roomSpirits) {
           const owned = prev.spirits[spId];
@@ -658,22 +660,22 @@ export function usePianoFarm() {
             spiritCoinPct += RARITY_STYLE[spec.rarity].coinBonus + (owned.stars - 1) * 3;
           }
         }
-        const coinEarned =
-          totalGrowthFactor > 0
-            ? Math.max(
-                1,
-                Math.round(
-                  noteOnCount *
-                    (1 + spiritCoinPct / 100) *
-                    (breakdown.rank === 'master'
-                      ? 1.5
-                      : breakdown.rank === 'premium'
-                        ? 1.25
-                        : 1.0) *
-                    (spamDetected ? 0.1 : 1.0)
-                )
-              )
-            : 0;
+        let coinEarned = 0;
+        if (totalGrowthFactor > 0) {
+          const exactCoins =
+            noteOnCount *
+            0.2 *
+            (1 + spiritCoinPct / 100) *
+            (breakdown.rank === 'master'
+              ? 1.5
+              : breakdown.rank === 'premium'
+                ? 1.25
+                : 1.0) *
+            (spamDetected ? 0.1 : 1.0);
+          coinRemainderRef.current += exactCoins;
+          coinEarned = Math.floor(coinRemainderRef.current);
+          coinRemainderRef.current -= coinEarned;
+        }
 
         // Gacha Ticket Reward: +1 ticket for every 20 minutes (1200 seconds) of practice today!
         const nextPracticeSecondsToday = (prevLog.practiceSeconds ?? 0) + addedPracticeSec;
@@ -1862,10 +1864,10 @@ export function usePianoFarm() {
     (tier: 'tea' | 'sweets' | 'fes') => {
       const cfg =
         tier === 'tea'
-          ? { name: '☕ ティーパーティー', cost: 1500, friend: 15, exp: 150, eggPt: 0 }
+          ? { name: '☕ ティーパーティー', cost: 800, friend: 15, exp: 150, eggPt: 0 }
           : tier === 'sweets'
-            ? { name: '🎂 スイーツパーティー', cost: 5000, friend: 40, exp: 450, eggPt: 500 }
-            : { name: '🎇 伝説の音楽フェス', cost: 20000, friend: 100, exp: 1500, eggPt: 1500 };
+            ? { name: '🎂 スイーツパーティー', cost: 2500, friend: 40, exp: 450, eggPt: 600 }
+            : { name: '🎇 伝説の音楽フェス', cost: 8000, friend: 100, exp: 1500, eggPt: 1800 };
 
       if (state.coins < cfg.cost) {
         playSfx('error');
@@ -1910,10 +1912,10 @@ export function usePianoFarm() {
   );
 
   const buyEggWarmer = useCallback(() => {
-    const cost = 3000;
+    const cost = 1500;
     if (state.coins < cost) {
       playSfx('error');
-      showToast('コインが足りません（必要: 3,000 G）');
+      showToast('コインが足りません（必要: 1,500 G）');
       return;
     }
     setState((prev) => ({
@@ -1921,23 +1923,23 @@ export function usePianoFarm() {
       coins: prev.coins - cost,
       eggs: prev.eggs.map((e, idx) =>
         idx < prev.unlockedEggSlots
-          ? { ...e, progress: Math.min(e.requiredPoints, e.progress + 1000) }
+          ? { ...e, progress: Math.min(e.requiredPoints, e.progress + 1500) }
           : e
       ),
     }));
     playSfx('drink');
-    showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +1,000pt！');
+    showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +1,500pt！');
   }, [state.coins, showToast]);
 
   const buyShinyPowder = useCallback(() => {
-    const cost = 8000;
+    const cost = 4000;
     if (state.shinyBoostActive) {
       showToast('✨ すでにキラキラの粉が効いています！次のタマゴを孵そう');
       return;
     }
     if (state.coins < cost) {
       playSfx('error');
-      showToast('コインが足りません（必要: 8,000 G）');
+      showToast('コインが足りません（必要: 4,000 G）');
       return;
     }
     setState((prev) => ({
@@ -1948,6 +1950,45 @@ export function usePianoFarm() {
     playSfx('harvestPremium');
     showToast('✨ キラキラの粉をふりかけた！次のタマゴはキラ色違い＆高レア確率UP！');
   }, [state.coins, state.shinyBoostActive, showToast]);
+
+  /**
+   * One-time story event: Dopagaki Thief steals all items & excess coins so the
+   * player restarts cleanly under the new 20min / 5,000-keystroke balance, while
+   * keeping Pinomaru's level, practice calendar, recordings, and game high scores intact!
+   */
+  const applyDopagakiHeistReset = useCallback(() => {
+    const now = Date.now();
+    setState((prev) => ({
+      ...prev,
+      coins: 1000,
+      gachaTickets: 2,
+      dailyCoinGachaDate: null,
+      dailyCoinGachaPulls: 0,
+      shinyBoostActive: false,
+      unlockedEggSlots: 1,
+      eggs: [createFreshEgg(0, now), createFreshEgg(1, now), createFreshEgg(2, now)],
+      spirits: {},
+      roomSpirits: [],
+      ownedHouseItems: ['wp_forest', 'fl_wood', 'fn_plant', 'fn_stool'],
+      ownedOutfits: ['hat_ribbon'],
+      roomLevel: 1,
+      roomConfig: {
+        wallpaperId: 'wp_forest',
+        floorId: 'fl_wood',
+        slots: ['fn_plant', 'fn_stool', null, null, null, null, null, null, null, null, null, null],
+      },
+      pinomaruOutfit: {
+        hatId: null,
+        faceId: null,
+        bodyId: null,
+      },
+      foods: {
+        food_cookie: 2,
+      },
+    }));
+    playSfx('levelUp');
+    showToast('🔥 ドパガキどろぼうから取り返す冒険がスタート！（1,000G＆チケ2枚から再開）');
+  }, [showToast]);
 
   const unlockEggSlot = useCallback(() => {
     const nextSlot = state.unlockedEggSlots + 1;
@@ -2424,5 +2465,6 @@ export function usePianoFarm() {
     hostParty,
     buyEggWarmer,
     buyShinyPowder,
+    applyDopagakiHeistReset,
   };
 }

@@ -675,18 +675,18 @@ export function usePianoFarm() {
               )
             : 0;
 
-        // Gacha Ticket Reward: +1 ticket for every 15 minutes (900 seconds) of practice today!
+        // Gacha Ticket Reward: +1 ticket for every 20 minutes (1200 seconds) of practice today!
         const nextPracticeSecondsToday = (prevLog.practiceSeconds ?? 0) + addedPracticeSec;
         const prevClaimed =
           prev.ticketMilestoneDate === dateKey ? prev.ticketMilestonesClaimed : [];
         const nextClaimed = [...prevClaimed];
         let ticketsAdded = 0;
-        const reached15MinBlocks = Math.floor(nextPracticeSecondsToday / 900);
-        for (let block = 1; block <= reached15MinBlocks; block++) {
+        const reached20MinBlocks = Math.floor(nextPracticeSecondsToday / 1200);
+        for (let block = 1; block <= reached20MinBlocks; block++) {
           if (!nextClaimed.includes(block)) {
             nextClaimed.push(block);
             ticketsAdded += 1;
-            ticketRewardMsg = `🎟️ 練習 ${block * 15}分達成！ガチャチケット +1枚ゲット！`;
+            ticketRewardMsg = `🎟️ 練習 ${block * 20}分達成！ガチャチケット +1枚ゲット！`;
           }
         }
 

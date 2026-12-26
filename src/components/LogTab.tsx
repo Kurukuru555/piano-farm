@@ -491,7 +491,7 @@ export const LogTab: React.FC<LogTabProps> = ({
           </span>
         </div>
         <p className="text-[11px] text-stone-500 mt-1">
-          1日15分の練習で約1年で最強の Lv.100 に到達！全8段階の進化を目指そう
+          1日20分の練習で最強の Lv.100 を目指そう！全8段階の進化を楽しもう
         </p>
 
         <div className="mt-3 grid grid-cols-2 gap-2">

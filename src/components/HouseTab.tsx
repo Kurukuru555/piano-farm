@@ -169,10 +169,10 @@ export const HouseTab: React.FC<HouseTabProps> = ({
     });
   };
 
-  const secIntoCurrent15m = Math.floor(todayPracticeSeconds % 900);
-  const secLeftForTicket = Math.max(1, 900 - secIntoCurrent15m);
+  const secIntoCurrent20m = Math.floor(todayPracticeSeconds % 1200);
+  const secLeftForTicket = Math.max(1, 1200 - secIntoCurrent20m);
   const minLeftForTicket = Math.ceil(secLeftForTicket / 60);
-  const ticketBarPct = Math.min(100, Math.round((secIntoCurrent15m / 900) * 100));
+  const ticketBarPct = Math.min(100, Math.round((secIntoCurrent20m / 1200) * 100));
 
   return (
     <div className="space-y-3">
@@ -374,7 +374,7 @@ export const HouseTab: React.FC<HouseTabProps> = ({
           <Ticket className="w-4 h-4 text-rose-500 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="font-black text-stone-800 truncate">
-              ガチャチケ：{state.gachaTickets}枚（練習15分ごとに+1枚！）
+              ガチャチケ：{state.gachaTickets}枚（練習20分ごとに+1枚！）
             </div>
             <div className="text-[10px] font-bold text-stone-500">
               次のチケまで あと約 {minLeftForTicket}分（本日 {Math.floor(todayPracticeSeconds / 60)}分練習）

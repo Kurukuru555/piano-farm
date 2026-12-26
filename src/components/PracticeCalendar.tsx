@@ -11,7 +11,8 @@ interface PracticeCalendarProps {
 }
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
-const DAILY_GOAL_KEYSTROKES = 1000; // ~15 minutes of piano practice
+const DAILY_GOAL_KEYSTROKES = 2000; // ~20 minutes of active piano practice
+const DAILY_GOAL_SECONDS = 1200; // 20 minutes
 
 function pad2(n: number): string {
   return n.toString().padStart(2, '0');
@@ -21,19 +22,19 @@ function toDateKey(year: number, monthZeroBased: number, day: number): string {
   return `${year}-${pad2(monthZeroBased + 1)}-${pad2(day)}`;
 }
 
-function getStampTier(keystrokes: number): {
+function getStampTier(keystrokes: number, practiceSeconds = 0): {
   emoji: string;
   cellClass: string;
   label: string;
 } {
-  if (keystrokes >= DAILY_GOAL_KEYSTROKES) {
+  if (practiceSeconds >= DAILY_GOAL_SECONDS || keystrokes >= DAILY_GOAL_KEYSTROKES) {
     return {
       emoji: '💮',
       cellClass: 'bg-emerald-500 text-white border-emerald-600 shadow-2xs',
-      label: 'はなまる（15分達成！）',
+      label: 'はなまる（20分達成！）',
     };
   }
-  if (keystrokes >= 300) {
+  if (keystrokes >= 600) {
     return {
       emoji: '🌿',
       cellClass: 'bg-emerald-200 text-emerald-950 border-emerald-300',
@@ -82,8 +83,9 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
       if (log && log.keystrokes > 0) {
         practicedDays++;
         totalKeys += log.keystrokes;
-        totalSeconds += getEstimatedPracticeSeconds(log);
-        if (log.keystrokes >= DAILY_GOAL_KEYSTROKES) hanamaruDays++;
+        const sec = getEstimatedPracticeSeconds(log);
+        totalSeconds += sec;
+        if (sec >= DAILY_GOAL_SECONDS || log.keystrokes >= DAILY_GOAL_KEYSTROKES) hanamaruDays++;
       }
     }
     return { practicedDays, hanamaruDays, totalKeys, totalSeconds };
@@ -142,8 +144,8 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
   };
 
   const selectedLog = dailyLogs[selectedDateKey];
-  const selectedTier = getStampTier(selectedLog?.keystrokes || 0);
   const selectedSeconds = getEstimatedPracticeSeconds(selectedLog);
+  const selectedTier = getStampTier(selectedLog?.keystrokes || 0, selectedSeconds);
   const selectedDurationLabel = formatPracticeDuration(selectedSeconds);
 
   return (
@@ -235,8 +237,8 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
             const day = idx + 1;
             const dateKey = toDateKey(viewYear, viewMonth, day);
             const log = dailyLogs[dateKey];
-            const tier = getStampTier(log?.keystrokes || 0);
             const daySeconds = getEstimatedPracticeSeconds(log);
+            const tier = getStampTier(log?.keystrokes || 0, daySeconds);
             const dayTimeCompact = formatPracticeDuration(daySeconds, true);
             const isToday = dateKey === todayKey;
             const isSelected = dateKey === selectedDateKey;
@@ -275,9 +277,9 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
 
         {/* Legend */}
         <div className="mt-2 flex items-center justify-center gap-3 text-[10px] font-bold text-stone-500">
-          <span>🌱 1〜299打鍵</span>
-          <span>🌿 300〜999打鍵</span>
-          <span>💮 1,000打鍵〜(15分)</span>
+          <span>🌱 1〜599打鍵</span>
+          <span>🌿 600打鍵〜</span>
+          <span>💮 20分達成！(2,000打鍵)</span>
         </div>
       </div>
 
@@ -320,7 +322,7 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
             直近7日間の打鍵グラフ
           </span>
           <span className="text-[10px] font-bold text-emerald-700">
-            点線 = 15分目標 (1,000打鍵)
+            点線 = 20分目標 (2,000打鍵)
           </span>
         </div>
 

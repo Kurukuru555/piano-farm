@@ -675,20 +675,19 @@ export function usePianoFarm() {
               )
             : 0;
 
-        // Daily Gacha Ticket Milestones (500 keys -> +1 ticket, 1000 keys -> +1 ticket)
+        // Gacha Ticket Reward: +1 ticket for every 15 minutes (900 seconds) of practice today!
+        const nextPracticeSecondsToday = (prevLog.practiceSeconds ?? 0) + addedPracticeSec;
         const prevClaimed =
           prev.ticketMilestoneDate === dateKey ? prev.ticketMilestonesClaimed : [];
         const nextClaimed = [...prevClaimed];
         let ticketsAdded = 0;
-        if (nextKeystrokesToday >= 500 && !nextClaimed.includes(500)) {
-          nextClaimed.push(500);
-          ticketsAdded += 1;
-          ticketRewardMsg = '🎟️ 本日500打鍵達成！ガチャチケット +1枚ゲット！';
-        }
-        if (nextKeystrokesToday >= 1000 && !nextClaimed.includes(1000)) {
-          nextClaimed.push(1000);
-          ticketsAdded += 1;
-          ticketRewardMsg = '🎟️ 本日1,000打鍵達成！ガチャチケット +1枚ゲット！';
+        const reached15MinBlocks = Math.floor(nextPracticeSecondsToday / 900);
+        for (let block = 1; block <= reached15MinBlocks; block++) {
+          if (!nextClaimed.includes(block)) {
+            nextClaimed.push(block);
+            ticketsAdded += 1;
+            ticketRewardMsg = `🎟️ 練習 ${block * 15}分達成！ガチャチケット +1枚ゲット！`;
+          }
         }
 
         const prevMascot = getMascotProgress(prev.mascotExp);
@@ -2038,22 +2037,37 @@ export function usePianoFarm() {
       bonusFoodEmoji?: string;
     }> | null => {
       const coinCost = count === 10 ? 4500 : 500;
+      const usedToday =
+        state.dailyCoinGachaDate === todayKey ? state.dailyCoinGachaPulls : 0;
+
       if (useTicket) {
         if (state.gachaTickets < count) {
           playSfx('error');
           showToast(`ガチャチケットが足りません（必要: ${count}枚）`);
           return null;
         }
-      } else if (state.coins < coinCost) {
-        playSfx('error');
-        showToast(`コインが足りません（必要: ${coinCost.toLocaleString()} G）`);
-        return null;
+      } else {
+        if (usedToday + count > 10) {
+          playSfx('error');
+          showToast(
+            `本日のコインガチャ上限（1日10回まで）に達しました！明日また引けるよ（ガチャチケは無制限！）`
+          );
+          return null;
+        }
+        if (state.coins < coinCost) {
+          playSfx('error');
+          showToast(`コインが足りません（必要: ${coinCost.toLocaleString()} G）`);
+          return null;
+        }
       }
 
+      const pinomaruLv = mascotProgress.level;
       const pool: Array<{ id: string; name: string; emoji: string; rarity: 'N' | 'R' | 'SR' | 'UR' }> =
         poolType === 'house'
-          ? ALL_HOUSE_ITEMS.filter((i) => i.price > 0)
-          : OUTFITS;
+          ? ALL_HOUSE_ITEMS.filter(
+              (i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLv
+            )
+          : OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLv);
 
       const ownedSet = new Set(
         poolType === 'house' ? state.ownedHouseItems : state.ownedOutfits
@@ -2106,6 +2120,8 @@ export function usePianoFarm() {
           ...prev,
           coins: prev.coins - (useTicket ? 0 : coinCost) + duplicateCoins,
           gachaTickets: prev.gachaTickets - (useTicket ? count : 0),
+          dailyCoinGachaDate: useTicket ? prev.dailyCoinGachaDate : todayKey,
+          dailyCoinGachaPulls: useTicket ? prev.dailyCoinGachaPulls : usedToday + count,
           ownedHouseItems:
             poolType === 'house' ? Array.from(ownedSet) : prev.ownedHouseItems,
           ownedOutfits:
@@ -2118,7 +2134,17 @@ export function usePianoFarm() {
       playSfx(hasRare ? 'harvestPremium' : 'harvest');
       return results;
     },
-    [state.coins, state.gachaTickets, state.ownedHouseItems, state.ownedOutfits, showToast]
+    [
+      mascotProgress.level,
+      state.coins,
+      state.dailyCoinGachaDate,
+      state.dailyCoinGachaPulls,
+      state.gachaTickets,
+      state.ownedHouseItems,
+      state.ownedOutfits,
+      showToast,
+      todayKey,
+    ]
   );
 
   const setRoomWallpaper = useCallback((wallpaperId: string) => {
@@ -2152,6 +2178,11 @@ export function usePianoFarm() {
   const upgradeRoom = useCallback(() => {
     const nextTier = ROOM_UPGRADE_TIERS.find((t) => t.level === state.roomLevel + 1);
     if (!nextTier) return;
+    if (mascotProgress.level < nextTier.minPinomaruLevel) {
+      playSfx('error');
+      showToast(`ピノまる Lv.${nextTier.minPinomaruLevel} で増築できるようになります！`);
+      return;
+    }
     if (state.coins < nextTier.cost) {
       playSfx('error');
       showToast(`コインが足りません（必要: ${nextTier.cost.toLocaleString()} G）`);
@@ -2164,7 +2195,7 @@ export function usePianoFarm() {
       roomLevel: nextTier.level,
     }));
     showToast(`🏡 お部屋を「${nextTier.name}」（家具${nextTier.slots}枠）に増築しました！`);
-  }, [state.coins, state.roomLevel, showToast]);
+  }, [mascotProgress.level, state.coins, state.roomLevel, showToast]);
 
   const setPinomaruOutfitSlot = useCallback(
     (slot: 'hat' | 'face' | 'body', itemId: string | null) => {

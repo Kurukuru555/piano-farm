@@ -37,7 +37,7 @@ interface HouseTabProps {
   isSpamming: boolean;
   lastNoteInfo: { note: number; velocity: number } | null;
   particles: FloatingParticle[];
-  todayKeystrokes: number;
+  todayPracticeSeconds: number;
   isRecording: boolean;
   recordingElapsedMs: number;
   recordingNoteCount: number;
@@ -88,7 +88,7 @@ export const HouseTab: React.FC<HouseTabProps> = ({
   isSpamming,
   lastNoteInfo,
   particles,
-  todayKeystrokes,
+  todayPracticeSeconds,
   isRecording,
   recordingElapsedMs,
   recordingNoteCount,
@@ -169,7 +169,10 @@ export const HouseTab: React.FC<HouseTabProps> = ({
     });
   };
 
-  const nextTicketTarget = todayKeystrokes < 500 ? 500 : todayKeystrokes < 1000 ? 1000 : null;
+  const secIntoCurrent15m = Math.floor(todayPracticeSeconds % 900);
+  const secLeftForTicket = Math.max(1, 900 - secIntoCurrent15m);
+  const minLeftForTicket = Math.ceil(secLeftForTicket / 60);
+  const ticketBarPct = Math.min(100, Math.round((secIntoCurrent15m / 900) * 100));
 
   return (
     <div className="space-y-3">
@@ -365,18 +368,22 @@ export const HouseTab: React.FC<HouseTabProps> = ({
         </div>
       </div>
 
-      {/* Daily Gacha Ticket Progress Bar */}
+      {/* 15-Minute Practice Gacha Ticket Progress Bar */}
       <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-pink-50 to-sky-50 border border-amber-300 px-3 py-2 flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <Ticket className="w-4 h-4 text-rose-500 shrink-0" />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="font-black text-stone-800 truncate">
-              ガチャチケ：{state.gachaTickets}枚
+              ガチャチケ：{state.gachaTickets}枚（練習15分ごとに+1枚！）
             </div>
             <div className="text-[10px] font-bold text-stone-500">
-              {nextTicketTarget
-                ? `今日あと ${(nextTicketTarget - todayKeystrokes).toLocaleString()}打鍵でチケ+1枚！`
-                : '本日のデイリーガチャチケ2枚すべて獲得済み！🎉'}
+              次のチケまで あと約 {minLeftForTicket}分（本日 {Math.floor(todayPracticeSeconds / 60)}分練習）
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-amber-200/80 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-rose-400 to-amber-500 transition-all duration-300"
+                style={{ width: `${Math.max(3, ticketBarPct)}%` }}
+              />
             </div>
           </div>
         </div>

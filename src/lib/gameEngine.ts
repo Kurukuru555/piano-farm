@@ -36,12 +36,13 @@ export const ROOM_UPGRADE_TIERS: Array<{
   name: string;
   slots: number;
   cost: number;
+  minPinomaruLevel: number;
 }> = [
-  { level: 1, name: '1F 音楽スタジオ', slots: 4, cost: 0 },
-  { level: 2, name: 'ひろびろスタジオ', slots: 6, cost: 25000 },
-  { level: 3, name: '2F 星空テラス', slots: 8, cost: 80000 },
-  { level: 4, name: 'グランドコンサートホール', slots: 10, cost: 200000 },
-  { level: 5, name: '👑 伝説の音楽パレス', slots: 12, cost: 500000 },
+  { level: 1, name: '1F 音楽スタジオ', slots: 4, cost: 0, minPinomaruLevel: 1 },
+  { level: 2, name: 'ひろびろスタジオ', slots: 6, cost: 25000, minPinomaruLevel: 1 },
+  { level: 3, name: '2F 星空テラス', slots: 8, cost: 80000, minPinomaruLevel: 45 },
+  { level: 4, name: 'グランドコンサートホール', slots: 10, cost: 200000, minPinomaruLevel: 60 },
+  { level: 5, name: '👑 伝説の音楽パレス', slots: 12, cost: 500000, minPinomaruLevel: 75 },
 ];
 
 export function createFreshEgg(slotIndex: number, nowMs = Date.now()) {
@@ -144,6 +145,8 @@ export function createInitialState(nowMs = Date.now()): GameState {
     gachaTickets: 3, // Welcome bonus tickets so players can try gacha right away!
     ticketMilestoneDate: null,
     ticketMilestonesClaimed: [],
+    dailyCoinGachaDate: null,
+    dailyCoinGachaPulls: 0,
   };
 }
 
@@ -236,6 +239,9 @@ export function loadGameState(): GameState {
       ticketMilestonesClaimed: Array.isArray(parsed.ticketMilestonesClaimed)
         ? parsed.ticketMilestonesClaimed
         : [],
+      dailyCoinGachaDate: parsed.dailyCoinGachaDate ?? null,
+      dailyCoinGachaPulls:
+        typeof parsed.dailyCoinGachaPulls === 'number' ? parsed.dailyCoinGachaPulls : 0,
     };
   } catch {
     return createInitialState();

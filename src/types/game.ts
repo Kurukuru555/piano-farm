@@ -238,6 +238,8 @@ export interface GameState {
   gachaTickets: number;
   ticketMilestoneDate: string | null;
   ticketMilestonesClaimed: number[]; // e.g. [500, 1000]
+  dailyCoinGachaDate: string | null;
+  dailyCoinGachaPulls: number; // max 10 coin pulls per day (tickets are unlimited!)
 }
 
 export type MidiEvent =

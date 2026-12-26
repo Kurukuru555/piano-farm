@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Cookie, Gift, ShoppingBag, Sparkles, Ticket } from 'lucide-react';
-import { FOODS, getDailySelectShop } from '../data/houseCatalog';
+import { ALL_HOUSE_ITEMS, FOODS, getDailySelectShop, OUTFITS } from '../data/houseCatalog';
 import { RARITY_STYLE } from '../data/spiritsCatalog';
 
 interface GachaResultItem {
@@ -15,6 +15,8 @@ interface GachaResultItem {
 interface GachaTabProps {
   coins: number;
   gachaTickets: number;
+  dailyCoinGachaRemaining: number;
+  pinomaruLevel: number;
   todayKey: string;
   ownedHouseItems: string[];
   ownedOutfits: string[];
@@ -31,6 +33,8 @@ interface GachaTabProps {
 export const GachaTab: React.FC<GachaTabProps> = ({
   coins,
   gachaTickets,
+  dailyCoinGachaRemaining,
+  pinomaruLevel,
   todayKey,
   ownedHouseItems,
   ownedOutfits,
@@ -42,7 +46,17 @@ export const GachaTab: React.FC<GachaTabProps> = ({
   const [pool, setPool] = useState<'house' | 'outfit'>('house');
   const [gachaResults, setGachaResults] = useState<GachaResultItem[] | null>(null);
 
-  const selectShop = useMemo(() => getDailySelectShop(todayKey), [todayKey]);
+  const selectShop = useMemo(
+    () => getDailySelectShop(todayKey, pinomaruLevel),
+    [pinomaruLevel, todayKey]
+  );
+
+  const nextUnlockLv = useMemo(() => {
+    const lockedLevels = [...ALL_HOUSE_ITEMS, ...OUTFITS]
+      .map((i) => i.minPinomaruLevel ?? 1)
+      .filter((lv) => lv > pinomaruLevel);
+    return lockedLevels.length > 0 ? Math.min(...lockedLevels) : null;
+  }, [pinomaruLevel]);
 
   const handlePull = (count: 1 | 10, useTicket: boolean) => {
     const res = onPullGacha(pool, count, useTicket);
@@ -97,8 +111,15 @@ export const GachaTab: React.FC<GachaTabProps> = ({
               ? 'UR「黄金のグランドピアノ」「銀河ステーション」など全36種！'
               : 'UR「プリンセスティアラ」「にじいろ天使の羽根」など全20種！'}
           </div>
-          <div className="text-[10px] text-indigo-200">
-            ※かぶっても「おやつ1個＋100Gキャッシュバック」でハズレなし！
+          <div className="text-[10px] text-indigo-200 space-y-0.5">
+            <div>
+              本日のコインガチャ残り：<strong>{dailyCoinGachaRemaining} / 10回</strong>（チケは無制限！）
+            </div>
+            {nextUnlockLv && (
+              <div className="text-amber-300 font-bold">
+                🔒 ピノまる Lv.{nextUnlockLv} で新しい限定レアアイテムが解放！
+              </div>
+            )}
           </div>
         </div>
 

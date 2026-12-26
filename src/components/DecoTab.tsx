@@ -173,22 +173,32 @@ export const DecoTab: React.FC<DecoTabProps> = ({
           {/* Room Upgrade (Animal Crossing Home Expansion!) */}
           {nextTier && (
             <div className="pt-2 border-t border-amber-200">
-              <button
-                type="button"
-                disabled={coins < nextTier.cost}
-                onClick={onUpgradeRoom}
-                className={`w-full py-2.5 px-3 rounded-2xl text-xs font-black flex items-center justify-between gap-2 ${
-                  coins >= nextTier.cost
-                    ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-stone-950 shadow-xs active:scale-95'
-                    : 'bg-stone-200 text-stone-500 cursor-not-allowed'
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Hammer className="w-4 h-4" />
-                  増築：{nextTier.name}（家具{nextTier.slots}枠）
-                </span>
-                <span className="tabular-nums">{nextTier.cost.toLocaleString()} G</span>
-              </button>
+              {(() => {
+                const lvOk = mascotProgress.level >= nextTier.minPinomaruLevel;
+                const canUpgrade = lvOk && coins >= nextTier.cost;
+                return (
+                  <button
+                    type="button"
+                    disabled={!canUpgrade}
+                    onClick={onUpgradeRoom}
+                    className={`w-full py-2.5 px-3 rounded-2xl text-xs font-black flex items-center justify-between gap-2 ${
+                      canUpgrade
+                        ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-stone-950 shadow-xs active:scale-95'
+                        : 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Hammer className="w-4 h-4" />
+                      増築：{nextTier.name}（家具{nextTier.slots}枠）
+                    </span>
+                    <span className="tabular-nums text-right">
+                      {!lvOk
+                        ? `🔒 Lv.${nextTier.minPinomaruLevel}〜`
+                        : `${nextTier.cost.toLocaleString()} G`}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
           )}
         </div>

@@ -11,6 +11,7 @@ export interface HouseItem {
   emoji: string;
   description: string;
   price: number; // for daily select shop
+  minPinomaruLevel?: number; // unlocked as Pinomaru grows!
   // Visual styling for wallpaper / floor
   bgClass?: string;
 }
@@ -23,6 +24,7 @@ export interface OutfitItem {
   emoji: string;
   description: string;
   price: number;
+  minPinomaruLevel?: number; // unlocked as Pinomaru grows!
 }
 
 export interface FoodItem {
@@ -115,6 +117,40 @@ export const WALLPAPERS: HouseItem[] = [
     price: 3000,
     bgClass: 'from-slate-950 via-purple-950 to-fuchsia-900',
   },
+  // ---- Pinomaru Level-Unlocked Special Wallpapers ----
+  {
+    id: 'wp_sakura_palace',
+    name: '🌸 桜舞う音楽庭園 (Lv.40〜)',
+    category: 'wallpaper',
+    rarity: 'SR',
+    emoji: '🌸',
+    description: 'Lv.40解放！花びらが舞う春らんまんの演奏庭園。',
+    price: 4000,
+    minPinomaruLevel: 40,
+    bgClass: 'from-pink-200 via-rose-100 to-emerald-50',
+  },
+  {
+    id: 'wp_aurora_castle',
+    name: '❄️ オーロラ氷の宮殿 (Lv.60〜)',
+    category: 'wallpaper',
+    rarity: 'UR',
+    emoji: '❄️',
+    description: 'Lv.60解放！氷のクリスタルとオーロラが輝く幻想宮殿。',
+    price: 8000,
+    minPinomaruLevel: 60,
+    bgClass: 'from-cyan-950 via-teal-800 to-indigo-900',
+  },
+  {
+    id: 'wp_heaven_symphony',
+    name: '👑 天空のシンフォニー殿堂 (Lv.85〜)',
+    category: 'wallpaper',
+    rarity: 'UR',
+    emoji: '🏛️',
+    description: 'Lv.85解放！雲の上にそびえる黄金と虹の音楽神殿！',
+    price: 15000,
+    minPinomaruLevel: 85,
+    bgClass: 'from-amber-200 via-sky-200 to-purple-200',
+  },
 ];
 
 export const FLOORS: HouseItem[] = [
@@ -205,6 +241,15 @@ export const FURNITURES: HouseItem[] = [
   { id: 'fn_gold_piano', name: '👑 黄金のグランドピアノ', category: 'furniture', rarity: 'UR', emoji: '🏆', description: 'まばゆいオーラを放つ伝説の黄金ピアノ！', price: 3800 },
   { id: 'fn_rainbow_arch', name: '🌈 にじいろ音楽アーチ', category: 'furniture', rarity: 'UR', emoji: '🌈', description: 'くぐると音符がキラキラ舞い上がる魔法のアーチ！', price: 3200 },
   { id: 'fn_chandelier', name: '✨ 星空クリスタルシャンデリア', category: 'furniture', rarity: 'UR', emoji: '💎', description: 'お部屋全体を宮殿のように照らす宝石の灯り！', price: 3500 },
+  // ---- Pinomaru Level-Unlocked Special Furniture ----
+  { id: 'fn_harp_lv40', name: '🪽 天使のハープ (Lv.40〜)', category: 'furniture', rarity: 'SR', emoji: '🪕', description: 'Lv.40解放！やさしいアルペジオが響く黄金ハープ。', price: 3500, minPinomaruLevel: 40 },
+  { id: 'fn_carousel_lv40', name: '🎠 おんぷメリーゴーランド (Lv.40〜)', category: 'furniture', rarity: 'SR', emoji: '🎠', description: 'Lv.40解放！音楽に合わせて回るゆめかわ木馬。', price: 3800, minPinomaruLevel: 40 },
+  { id: 'fn_pipe_organ_lv50', name: '⛪ 大聖堂パイプオルガン (Lv.50〜)', category: 'furniture', rarity: 'UR', emoji: '⛪', description: 'Lv.50解放！荘厳な響きを放つ憧れの巨大パイプオルガン！', price: 6000, minPinomaruLevel: 50 },
+  { id: 'fn_ferris_lv50', name: '🎡 星空オルゴール観覧車 (Lv.50〜)', category: 'furniture', rarity: 'SR', emoji: '🎡', description: 'Lv.50解放！きらきら光るミニチュア観覧車。', price: 5200, minPinomaruLevel: 50 },
+  { id: 'fn_crystal_piano_lv60', name: '💎 クリスタル透明ピアノ (Lv.60〜)', category: 'furniture', rarity: 'UR', emoji: '💠', description: 'Lv.60解放！透き通る宝石でできた伝説のグランドピアノ！', price: 9000, minPinomaruLevel: 60 },
+  { id: 'fn_rocket_lv70', name: '🚀 ピノまる音楽ロケット (Lv.70〜)', category: 'furniture', rarity: 'UR', emoji: '🚀', description: 'Lv.70解放！宇宙コンサートへ飛び立つ特製ロケット！', price: 12000, minPinomaruLevel: 70 },
+  { id: 'fn_castle_lv85', name: '🏰 夢の音楽お城オブジェ (Lv.85〜)', category: 'furniture', rarity: 'UR', emoji: '🏰', description: 'Lv.85解放！精霊たちが集う黄金のミニチュアキャッスル！', price: 18000, minPinomaruLevel: 85 },
+  { id: 'fn_legend_throne_lv100', name: '👑 伝説の音楽神の玉座 (Lv.100〜)', category: 'furniture', rarity: 'UR', emoji: '🗽', description: 'Lv.100到達の証！365日の努力が輝く究極のモニュメント！', price: 30000, minPinomaruLevel: 100 },
 ];
 
 export const OUTFITS: OutfitItem[] = [
@@ -233,6 +278,13 @@ export const OUTFITS: OutfitItem[] = [
   { id: 'body_cape', name: '星空マント', slot: 'body', rarity: 'SR', emoji: '🧥', description: '夜空をまとったカッコいいマント！', price: 1200 },
   { id: 'body_baton', name: '黄金の指揮棒', slot: 'body', rarity: 'SR', emoji: '🪄', description: '楽団をひきいるキラめく魔法の指揮棒！', price: 1300 },
   { id: 'body_wings', name: '🌈 にじいろ天使の羽根', slot: 'body', rarity: 'UR', emoji: '🦋', description: 'ふわりと輝く伝説のレインボーウィング！', price: 3200 },
+  // ---- Pinomaru Level-Unlocked Special Outfits ----
+  { id: 'hat_witch_lv40', name: '🧙‍♀️ 音符まほうつかい帽 (Lv.40〜)', slot: 'hat', rarity: 'SR', emoji: '🧙', description: 'Lv.40解放！音の魔法が使えそうなトンガリ帽子。', price: 3500, minPinomaruLevel: 40 },
+  { id: 'body_violin_lv50', name: '🎻 黄金バイオリン携行 (Lv.50〜)', slot: 'body', rarity: 'SR', emoji: '🎻', description: 'Lv.50解放！ピノまるが名器を抱えて登場！', price: 5000, minPinomaruLevel: 50 },
+  { id: 'hat_unicorn_lv60', name: '🦄 ユニコーンカチューシャ (Lv.60〜)', slot: 'hat', rarity: 'UR', emoji: '🦄', description: 'Lv.60解放！虹色のツノがきらめく夢のコーデ！', price: 8500, minPinomaruLevel: 60 },
+  { id: 'face_monocle_lv70', name: '🧐 巨匠のゴールド片眼鏡 (Lv.70〜)', slot: 'face', rarity: 'UR', emoji: '🧐', description: 'Lv.70解放！大作曲家みたいな気品あふれる片眼鏡！', price: 11000, minPinomaruLevel: 70 },
+  { id: 'body_galaxy_cape_lv85', name: '🌌 銀河マエストロマント (Lv.85〜)', slot: 'body', rarity: 'UR', emoji: '🌠', description: 'Lv.85解放！流れ星をまとった伝説のステージ衣装！', price: 16000, minPinomaruLevel: 85 },
+  { id: 'hat_legend_crown_lv100', name: '🏆 音楽神のプラチナ王冠 (Lv.100〜)', slot: 'hat', rarity: 'UR', emoji: '🏆', description: 'Lv.100到達者だけが手にできる究極の王冠！', price: 25000, minPinomaruLevel: 100 },
 ];
 
 export const FOODS: FoodItem[] = [
@@ -289,7 +341,10 @@ export function rollGachaPool<T extends { rarity: SpiritRarity }>(pool: T[]): T 
 /**
  * Deterministic daily rotating Select Shop (like Animal Crossing Nook's Cranny!)
  */
-export function getDailySelectShop(dateKey: string): {
+export function getDailySelectShop(
+  dateKey: string,
+  pinomaruLevel = 1
+): {
   houseItems: HouseItem[];
   outfitItems: OutfitItem[];
   saleFood: FoodItem;
@@ -313,10 +368,13 @@ export function getDailySelectShop(dateKey: string): {
     return out;
   };
 
-  const paidHouse = ALL_HOUSE_ITEMS.filter((i) => i.price > 0);
+  const paidHouse = ALL_HOUSE_ITEMS.filter(
+    (i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLevel
+  );
+  const availOutfits = OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLevel);
   return {
     houseItems: pickUnique(paidHouse, 3, 1),
-    outfitItems: pickUnique(OUTFITS, 2, 2),
+    outfitItems: pickUnique(availOutfits, 2, 2),
     saleFood: FOODS[hash % FOODS.length],
   };
 }

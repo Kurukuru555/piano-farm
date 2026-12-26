@@ -165,7 +165,7 @@ export default function App() {
                 isSpamming={farm.isSpamming}
                 lastNoteInfo={farm.lastNoteInfo}
                 particles={farm.particles}
-                todayKeystrokes={farm.todayLog.keystrokes}
+                todayPracticeSeconds={farm.todayLog.practiceSeconds ?? 0}
                 isRecording={farm.isRecording}
                 recordingElapsedMs={farm.recordingElapsedMs}
                 recordingNoteCount={farm.recordingNoteCount}
@@ -202,6 +202,14 @@ export default function App() {
             <GachaTab
               coins={farm.state.coins}
               gachaTickets={farm.state.gachaTickets}
+              dailyCoinGachaRemaining={Math.max(
+                0,
+                10 -
+                  (farm.state.dailyCoinGachaDate === farm.todayKey
+                    ? farm.state.dailyCoinGachaPulls
+                    : 0)
+              )}
+              pinomaruLevel={farm.mascotProgress.level}
               todayKey={farm.todayKey}
               ownedHouseItems={farm.state.ownedHouseItems}
               ownedOutfits={farm.state.ownedOutfits}

@@ -299,6 +299,8 @@ export const FOODS: FoodItem[] = [
   { id: 'food_shortcake', name: 'いちごショートケーキ', emoji: '🍓', price: 220, friendshipGain: 20, description: 'みんな大好き！ご褒美の王様ケーキ。' },
   { id: 'food_parfait', name: 'キラキラフルーツパフェ', emoji: '🍨', price: 260, friendshipGain: 24, description: '宝石みたいにフルーツいっぱいの贅沢パフェ！' },
   { id: 'food_gold_tart', name: '👑 黄金りんごタルト', emoji: '🥧', price: 380, friendshipGain: 32, description: '食べると目がハートになる伝説のスイーツ！' },
+  { id: 'food_bouquet', name: '💐 音楽の花束ギフト', emoji: '💐', price: 2000, friendshipGain: 80, description: '特別な日のプレゼント！なかよし度が一気に+80！' },
+  { id: 'food_royal_cake', name: '🎂 ロイヤル黄金ケーキ', emoji: '🎂', price: 5000, friendshipGain: 180, description: 'パーティー級の超豪華ケーキ！なかよし度+180！' },
 ];
 
 export const ALL_HOUSE_ITEMS: HouseItem[] = [...WALLPAPERS, ...FLOORS, ...FURNITURES];

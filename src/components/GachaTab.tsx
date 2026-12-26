@@ -28,6 +28,10 @@ interface GachaTabProps {
   ) => GachaResultItem[] | null;
   onBuySelectShopItem: (kind: 'house' | 'outfit', itemId: string) => void;
   onBuyFood: (foodId: string, count?: number) => void;
+  shinyBoostActive: boolean;
+  onHostParty: (tier: 'tea' | 'sweets' | 'fes') => void;
+  onBuyEggWarmer: () => void;
+  onBuyShinyPowder: () => void;
 }
 
 export const GachaTab: React.FC<GachaTabProps> = ({
@@ -42,6 +46,10 @@ export const GachaTab: React.FC<GachaTabProps> = ({
   onPullGacha,
   onBuySelectShopItem,
   onBuyFood,
+  shinyBoostActive,
+  onHostParty,
+  onBuyEggWarmer,
+  onBuyShinyPowder,
 }) => {
   const [pool, setPool] = useState<'house' | 'outfit'>('house');
   const [gachaResults, setGachaResults] = useState<GachaResultItem[] | null>(null);
@@ -247,6 +255,86 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         </div>
       </div>
 
+      {/* 🎉 Home Party & Egg Boosters (Fun Coin Sinks!) */}
+      <div className="rounded-2xl bg-gradient-to-br from-rose-50 via-amber-50 to-sky-50 border-2 border-amber-300 p-3.5 shadow-xs space-y-2.5">
+        <div className="text-sm font-black text-stone-800 flex items-center gap-1.5">
+          <span>🎉</span>
+          ホームパーティー＆タマゴ応援グッズ
+        </div>
+        <p className="text-[10.5px] font-bold text-stone-600">
+          たまったコインでお部屋パーティーを開いたり、キラ色違い精霊をねらおう！
+        </p>
+
+        {/* 3 Party Tiers */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: 'tea', emoji: '☕', label: 'お茶会', sub: 'なかよし+15', cost: 1500 },
+              { id: 'sweets', emoji: '🎂', label: 'スイーツ会', sub: 'なかよし+40', cost: 5000 },
+              { id: 'fes', emoji: '🎇', label: '音楽フェス', sub: '全員+100!', cost: 20000 },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              disabled={coins < p.cost}
+              onClick={() => onHostParty(p.id)}
+              className={`rounded-2xl border p-2 text-center transition-all ${
+                coins >= p.cost
+                  ? 'bg-white border-amber-300 hover:bg-amber-100/70 active:scale-95 shadow-2xs'
+                  : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
+              }`}
+            >
+              <div className="text-xl">{p.emoji}</div>
+              <div className="text-[10.5px] font-black text-stone-800">{p.label}</div>
+              <div className="text-[9px] font-bold text-rose-600">{p.sub}</div>
+              <div className="mt-1 text-[9.5px] font-black text-amber-800 tabular-nums">
+                {p.cost.toLocaleString()}G
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Egg Boosters */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            disabled={coins < 3000}
+            onClick={onBuyEggWarmer}
+            className={`rounded-2xl border p-2.5 text-left transition-all ${
+              coins >= 3000
+                ? 'bg-white border-orange-300 hover:bg-orange-50 active:scale-95'
+                : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <div className="text-xs font-black text-stone-800">🔥 ほっかほかカイロ</div>
+            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +300pt</div>
+            <div className="text-[10.5px] font-black text-orange-700 mt-1">3,000 G</div>
+          </button>
+
+          <button
+            type="button"
+            disabled={shinyBoostActive || coins < 8000}
+            onClick={onBuyShinyPowder}
+            className={`rounded-2xl border p-2.5 text-left transition-all ${
+              shinyBoostActive
+                ? 'bg-gradient-to-r from-pink-100 to-amber-100 border-pink-400'
+                : coins >= 8000
+                  ? 'bg-white border-pink-300 hover:bg-pink-50 active:scale-95'
+                  : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <div className="text-xs font-black text-stone-800">✨ キラキラの粉</div>
+            <div className="text-[9.5px] text-stone-500 mt-0.5">
+              {shinyBoostActive ? '🌟 発動中！次の孵化UP' : '次のタマゴ キラ＆高レアUP'}
+            </div>
+            <div className="text-[10.5px] font-black text-pink-700 mt-1">
+              {shinyBoostActive ? 'セット済み' : '8,000 G'}
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* 🍰 Tomodachi Food & Sweets Shop */}
       <div className="rounded-2xl bg-white/92 border border-amber-200 p-3.5 shadow-xs space-y-2.5">
         <div className="text-sm font-black text-stone-800 flex items-center gap-1.5">
@@ -268,18 +356,32 @@ export const GachaTab: React.FC<GachaTabProps> = ({
                     <div className="text-[10px] text-stone-500">所持 {qty}個</div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  disabled={coins < food.price}
-                  onClick={() => onBuyFood(food.id, 1)}
-                  className={`w-full py-1.5 rounded-xl text-[11px] font-black ${
-                    coins >= food.price
-                      ? 'bg-amber-400 hover:bg-amber-500 text-amber-950 active:scale-95'
-                      : 'bg-stone-200 text-stone-400'
-                  }`}
-                >
-                  {food.price}G で買う
-                </button>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    disabled={coins < food.price}
+                    onClick={() => onBuyFood(food.id, 1)}
+                    className={`flex-1 py-1.5 rounded-xl text-[10.5px] font-black ${
+                      coins >= food.price
+                        ? 'bg-amber-400 hover:bg-amber-500 text-amber-950 active:scale-95'
+                        : 'bg-stone-200 text-stone-400'
+                    }`}
+                  >
+                    {food.price.toLocaleString()}G
+                  </button>
+                  <button
+                    type="button"
+                    disabled={coins < food.price * 5}
+                    onClick={() => onBuyFood(food.id, 5)}
+                    className={`px-2 py-1.5 rounded-xl text-[10px] font-black ${
+                      coins >= food.price * 5
+                        ? 'bg-rose-400 hover:bg-rose-500 text-white active:scale-95'
+                        : 'bg-stone-200 text-stone-400'
+                    }`}
+                  >
+                    ×5
+                  </button>
+                </div>
               </div>
             );
           })}

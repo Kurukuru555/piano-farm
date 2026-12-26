@@ -147,6 +147,7 @@ export function createInitialState(nowMs = Date.now()): GameState {
     ticketMilestonesClaimed: [],
     dailyCoinGachaDate: null,
     dailyCoinGachaPulls: 0,
+    shinyBoostActive: false,
   };
 }
 
@@ -242,6 +243,7 @@ export function loadGameState(): GameState {
       dailyCoinGachaDate: parsed.dailyCoinGachaDate ?? null,
       dailyCoinGachaPulls:
         typeof parsed.dailyCoinGachaPulls === 'number' ? parsed.dailyCoinGachaPulls : 0,
+      shinyBoostActive: Boolean(parsed.shinyBoostActive),
     };
   } catch {
     return createInitialState();

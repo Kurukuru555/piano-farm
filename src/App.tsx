@@ -217,6 +217,10 @@ export default function App() {
               onPullGacha={farm.pullGacha}
               onBuySelectShopItem={farm.buySelectShopItem}
               onBuyFood={farm.buyFood}
+              shinyBoostActive={farm.state.shinyBoostActive}
+              onHostParty={farm.hostParty}
+              onBuyEggWarmer={farm.buyEggWarmer}
+              onBuyShinyPowder={farm.buyShinyPowder}
             />
           )}
 

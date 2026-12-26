@@ -240,6 +240,7 @@ export interface GameState {
   ticketMilestonesClaimed: number[]; // e.g. [500, 1000]
   dailyCoinGachaDate: string | null;
   dailyCoinGachaPulls: number; // max 10 coin pulls per day (tickets are unlimited!)
+  shinyBoostActive: boolean; // Kirakira Powder boosts next egg hatch Shiny & SR/UR odds
 }
 
 export type MidiEvent =

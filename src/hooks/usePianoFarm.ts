@@ -1800,13 +1800,16 @@ export function usePianoFarm() {
       if (!egg || egg.progress < egg.requiredPoints) return null;
 
       const avgExpr = egg.sampleCount > 0 ? egg.expressiveSum / egg.sampleCount : 55;
-      const { species, isShiny } = rollSpiritFromEgg({
+      const boosted = state.shinyBoostActive;
+      const rolled = rollSpiritFromEgg({
         highNotes: egg.highNotes,
         lowNotes: egg.lowNotes,
         chordNotes: egg.chordNotes,
-        avgExpressiveness: avgExpr,
+        avgExpressiveness: boosted ? Math.max(avgExpr, 85) : avgExpr,
         skyPhase: timePowerRef.current.skyPhase,
       });
+      const species = rolled.species;
+      const isShiny = boosted ? rolled.isShiny || Math.random() < 0.42 : rolled.isShiny;
 
       const existing = state.spirits[species.id];
       const isNew = !existing;
@@ -1837,6 +1840,7 @@ export function usePianoFarm() {
         return {
           ...prev,
           coins: prev.coins + (cur ? 300 : 150),
+          shinyBoostActive: false,
           eggs: prev.eggs.map((e, i) =>
             i === slotIndex ? createFreshEgg(slotIndex, Date.now()) : e
           ),
@@ -1851,8 +1855,99 @@ export function usePianoFarm() {
       playSfx(isShiny || species.rarity === 'UR' ? 'harvestPremium' : 'harvest');
       return { species, isShiny, isNew, newStars };
     },
-    [state.eggs, state.spirits]
+    [state.eggs, state.shinyBoostActive, state.spirits]
   );
+
+  const hostParty = useCallback(
+    (tier: 'tea' | 'sweets' | 'fes') => {
+      const cfg =
+        tier === 'tea'
+          ? { name: '☕ ティーパーティー', cost: 1500, friend: 15, exp: 150, eggPt: 0 }
+          : tier === 'sweets'
+            ? { name: '🎂 スイーツパーティー', cost: 5000, friend: 40, exp: 450, eggPt: 150 }
+            : { name: '🎇 伝説の音楽フェス', cost: 20000, friend: 100, exp: 1500, eggPt: 400 };
+
+      if (state.coins < cfg.cost) {
+        playSfx('error');
+        showToast(`コインが足りません（必要: ${cfg.cost.toLocaleString()} G）`);
+        return;
+      }
+
+      setState((prev) => {
+        const nextSpirits = { ...prev.spirits };
+        for (const spId of prev.roomSpirits) {
+          if (nextSpirits[spId]) {
+            nextSpirits[spId] = {
+              ...nextSpirits[spId],
+              friendship: Math.min(1000, nextSpirits[spId].friendship + cfg.friend),
+            };
+          }
+        }
+        const nextEggs =
+          cfg.eggPt > 0
+            ? prev.eggs.map((e, idx) =>
+                idx < prev.unlockedEggSlots
+                  ? { ...e, progress: Math.min(e.requiredPoints, e.progress + cfg.eggPt) }
+                  : e
+              )
+            : prev.eggs;
+        return {
+          ...prev,
+          coins: prev.coins - cfg.cost,
+          pinomaruFriendship: Math.min(1000, prev.pinomaruFriendship + cfg.friend),
+          mascotExp: prev.mascotExp + cfg.exp,
+          spirits: nextSpirits,
+          eggs: nextEggs,
+        };
+      });
+
+      playSfx(tier === 'fes' ? 'levelUp' : 'harvestPremium');
+      showToast(
+        `${cfg.name}を開催！みんなのなかよし度+${cfg.friend}＆ピノまる+${cfg.exp}EXP！`
+      );
+    },
+    [state.coins, showToast]
+  );
+
+  const buyEggWarmer = useCallback(() => {
+    const cost = 3000;
+    if (state.coins < cost) {
+      playSfx('error');
+      showToast('コインが足りません（必要: 3,000 G）');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      coins: prev.coins - cost,
+      eggs: prev.eggs.map((e, idx) =>
+        idx < prev.unlockedEggSlots
+          ? { ...e, progress: Math.min(e.requiredPoints, e.progress + 300) }
+          : e
+      ),
+    }));
+    playSfx('drink');
+    showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +300pt！');
+  }, [state.coins, showToast]);
+
+  const buyShinyPowder = useCallback(() => {
+    const cost = 8000;
+    if (state.shinyBoostActive) {
+      showToast('✨ すでにキラキラの粉が効いています！次のタマゴを孵そう');
+      return;
+    }
+    if (state.coins < cost) {
+      playSfx('error');
+      showToast('コインが足りません（必要: 8,000 G）');
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      coins: prev.coins - cost,
+      shinyBoostActive: true,
+    }));
+    playSfx('harvestPremium');
+    showToast('✨ キラキラの粉をふりかけた！次のタマゴはキラ色違い＆高レア確率UP！');
+  }, [state.coins, state.shinyBoostActive, showToast]);
 
   const unlockEggSlot = useCallback(() => {
     const nextSlot = state.unlockedEggSlots + 1;
@@ -2326,5 +2421,8 @@ export function usePianoFarm() {
     setRoomFurniture,
     upgradeRoom,
     setPinomaruOutfitSlot,
+    hostParty,
+    buyEggWarmer,
+    buyShinyPowder,
   };
 }

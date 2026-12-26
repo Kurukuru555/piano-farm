@@ -1,4 +1,6 @@
 import React from 'react';
+import { OUTFIT_MAP } from '../data/houseCatalog';
+import { PinomaruOutfit } from '../types/game';
 
 export type MascotMood = 'normal' | 'happy' | 'excited' | 'worried' | 'sleeping';
 
@@ -7,16 +9,19 @@ interface MascotArtProps {
   mood?: MascotMood;
   size?: number;
   bouncing?: boolean;
+  outfit?: PinomaruOutfit;
 }
 
 /**
- * Adorable original yurukyara farm owner "Pinomaru" across 8 evolution stages (Lv.1 -> Lv.100).
+ * Adorable original yurukyara "Pinomaru" across 8 evolution stages (Lv.1 -> Lv.100),
+ * with optional dress-up outfit overlays!
  */
 export const MascotArt: React.FC<MascotArtProps> = ({
   stage,
   mood = 'normal',
   size = 92,
   bouncing = false,
+  outfit,
 }) => {
   const isSleeping = mood === 'sleeping';
   const isExcited = mood === 'excited';
@@ -318,6 +323,39 @@ export const MascotArt: React.FC<MascotArtProps> = ({
           <circle cx="44" cy="28" r="2.2" fill="#34d399" />
           <circle cx="66" cy="28" r="2.2" fill="#34d399" />
         </g>
+      )}
+
+      {/* Optional Dress-Up Outfit Overlays */}
+      {outfit?.bodyId && OUTFIT_MAP[outfit.bodyId] && (
+        <text x="84" y="84" textAnchor="middle" fontSize="22">
+          {OUTFIT_MAP[outfit.bodyId].emoji}
+        </text>
+      )}
+      {outfit?.faceId && (
+        <>
+          {outfit.faceId === 'face_glasses' ? (
+            <g stroke="#292524" strokeWidth="2.2" fill="rgba(255,255,255,0.35)">
+              <circle cx="44" cy="54" r="7.5" />
+              <circle cx="66" cy="54" r="7.5" />
+              <line x1="51.5" y1="54" x2="58.5" y2="54" />
+            </g>
+          ) : outfit.faceId === 'face_sunglass' ? (
+            <g stroke="#1c1917" strokeWidth="2" fill="#18181b">
+              <rect x="35" y="48" width="17" height="11" rx="4" />
+              <rect x="58" y="48" width="17" height="11" rx="4" />
+              <line x1="52" y1="53" x2="58" y2="53" />
+            </g>
+          ) : OUTFIT_MAP[outfit.faceId] ? (
+            <text x="27" y="64" textAnchor="middle" fontSize="14">
+              {OUTFIT_MAP[outfit.faceId].emoji}
+            </text>
+          ) : null}
+        </>
+      )}
+      {outfit?.hatId && OUTFIT_MAP[outfit.hatId] && (
+        <text x="55" y="23" textAnchor="middle" fontSize="24">
+          {OUTFIT_MAP[outfit.hatId].emoji}
+        </text>
       )}
     </svg>
   );

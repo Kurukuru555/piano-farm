@@ -70,7 +70,7 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="text-xl leading-none">🎹</span>
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold tracking-tight truncate">
-                ぴあの農園
+                ぴのまるの音楽ハウス
               </h1>
               <p
                 className={`text-[10px] truncate ${

@@ -24,15 +24,28 @@ import {
   WINDOW_SIZE,
 } from '../lib/expressiveness';
 import {
+  ALL_HOUSE_ITEMS,
+  FOOD_MAP,
+  FOODS,
+  HOUSE_ITEM_MAP,
+  OUTFIT_MAP,
+  OUTFITS,
+  rollGachaPool,
+} from '../data/houseCatalog';
+import { RARITY_STYLE, rollSpiritFromEgg, SPIRIT_MAP, SpiritSpecies } from '../data/spiritsCatalog';
+import {
   computeUpdatedStreak,
+  createFreshEgg,
   createInitialState,
   downgradeQualityRank,
+  EGG_SLOT_PRICES,
   getBetterQualityRank,
   getDailyBoomingCrops,
   getFarmHealthStatus,
   getLocalDateKey,
   getSellPrice,
   loadGameState,
+  ROOM_UPGRADE_TIERS,
   saveGameState,
   STORAGE_KEY,
 } from '../lib/gameEngine';
@@ -318,6 +331,9 @@ export function usePianoFarm() {
 
       const farmOnly = Boolean(options?.farmOnly);
       let noteOnCount = 0;
+      let batchHighNotes = 0;
+      let batchLowNotes = 0;
+      let batchChordNotes = 0;
       let latestNote: { note: number; velocity: number } | null = null;
       let totalGrowthFactor = 0;
       let spamDetected = false;
@@ -457,6 +473,9 @@ export function usePianoFarm() {
 
           totalGrowthFactor += timePowerRef.current.multiplier * antiCheatMult;
           noteOnCount++;
+          if (ev.note >= 60) batchHighNotes++;
+          else batchLowNotes++;
+          if (hadOverlap) batchChordNotes++;
           latestNote = { note: ev.note, velocity: ev.velocity };
         }
       }
@@ -512,6 +531,7 @@ export function usePianoFarm() {
       let dailyBonusGranted = false;
       let levelUpMsg: string | null = null;
       let premiumUpgradeMsg: string | null = null;
+      let ticketRewardMsg: string | null = null;
 
       const qualityExpMult = getExpMultiplierForQuality(breakdown.rank);
       const baseNoteExp = Math.max(
@@ -611,6 +631,66 @@ export function usePianoFarm() {
           practiceSeconds: 0,
         };
 
+        const nextKeystrokesToday = prevLog.keystrokes + noteOnCount;
+
+        // Warm unlocked Sound Eggs with playing-style telemetry
+        const nextEggs = prev.eggs.map((egg, idx) => {
+          if (idx >= prev.unlockedEggSlots || totalGrowthFactor <= 0) return egg;
+          if (egg.progress >= egg.requiredPoints) return egg;
+          const nextProg = Math.min(egg.requiredPoints, egg.progress + totalGrowthFactor);
+          return {
+            ...egg,
+            progress: nextProg,
+            highNotes: egg.highNotes + batchHighNotes,
+            lowNotes: egg.lowNotes + batchLowNotes,
+            chordNotes: egg.chordNotes + batchChordNotes,
+            expressiveSum: egg.expressiveSum + breakdown.total * noteOnCount,
+            sampleCount: egg.sampleCount + noteOnCount,
+          };
+        });
+
+        // Earn Note Coins directly from playing (scaled by expressiveness & room spirits bonus)
+        let spiritCoinPct = 0;
+        for (const spId of prev.roomSpirits) {
+          const owned = prev.spirits[spId];
+          const spec = SPIRIT_MAP[spId];
+          if (owned && spec) {
+            spiritCoinPct += RARITY_STYLE[spec.rarity].coinBonus + (owned.stars - 1) * 3;
+          }
+        }
+        const coinEarned =
+          totalGrowthFactor > 0
+            ? Math.max(
+                1,
+                Math.round(
+                  noteOnCount *
+                    (1 + spiritCoinPct / 100) *
+                    (breakdown.rank === 'master'
+                      ? 1.5
+                      : breakdown.rank === 'premium'
+                        ? 1.25
+                        : 1.0) *
+                    (spamDetected ? 0.1 : 1.0)
+                )
+              )
+            : 0;
+
+        // Daily Gacha Ticket Milestones (500 keys -> +1 ticket, 1000 keys -> +1 ticket)
+        const prevClaimed =
+          prev.ticketMilestoneDate === dateKey ? prev.ticketMilestonesClaimed : [];
+        const nextClaimed = [...prevClaimed];
+        let ticketsAdded = 0;
+        if (nextKeystrokesToday >= 500 && !nextClaimed.includes(500)) {
+          nextClaimed.push(500);
+          ticketsAdded += 1;
+          ticketRewardMsg = '🎟️ 本日500打鍵達成！ガチャチケット +1枚ゲット！';
+        }
+        if (nextKeystrokesToday >= 1000 && !nextClaimed.includes(1000)) {
+          nextClaimed.push(1000);
+          ticketsAdded += 1;
+          ticketRewardMsg = '🎟️ 本日1,000打鍵達成！ガチャチケット +1枚ゲット！';
+        }
+
         const prevMascot = getMascotProgress(prev.mascotExp);
         const isFirstToday = prev.lastDailyBonusDate !== dateKey;
         const dailyBonus = isFirstToday ? 300 : 0;
@@ -625,7 +705,12 @@ export function usePianoFarm() {
 
         return {
           ...prev,
+          coins: prev.coins + coinEarned,
           plots: nextPlots,
+          eggs: nextEggs,
+          gachaTickets: prev.gachaTickets + ticketsAdded,
+          ticketMilestoneDate: dateKey,
+          ticketMilestonesClaimed: nextClaimed,
           lastPracticedAt: nextLastPracticedAt,
           recoveryKeystrokes: nextRecovery,
           streakDays: streakInfo.streakDays,
@@ -637,7 +722,7 @@ export function usePianoFarm() {
             ...prev.dailyLogs,
             [dateKey]: {
               date: dateKey,
-              keystrokes: prevLog.keystrokes + noteOnCount,
+              keystrokes: nextKeystrokesToday,
               pointsEarned: prevLog.pointsEarned + totalPointsApplied,
               bestExpressiveness: Math.max(prevLog.bestExpressiveness, breakdown.total),
               practiceSeconds: (prevLog.practiceSeconds ?? 0) + addedPracticeSec,
@@ -649,6 +734,9 @@ export function usePianoFarm() {
       if (levelUpMsg) {
         playSfx('levelUp');
         showToast(levelUpMsg);
+      } else if (ticketRewardMsg) {
+        playSfx('harvestPremium');
+        showToast(ticketRewardMsg);
       } else if (premiumUpgradeMsg) {
         playSfx('harvestPremium');
         showToast(premiumUpgradeMsg);
@@ -1698,6 +1786,400 @@ export function usePianoFarm() {
     [state.coins, state.unlockedDestinations, showToast]
   );
 
+  // ---- New House, Spirits, Gacha, Deco & Tomodachi Food Actions ----
+
+  const hatchEgg = useCallback(
+    (
+      slotIndex: number
+    ): {
+      species: SpiritSpecies;
+      isShiny: boolean;
+      isNew: boolean;
+      newStars: number;
+    } | null => {
+      const egg = state.eggs[slotIndex];
+      if (!egg || egg.progress < egg.requiredPoints) return null;
+
+      const avgExpr = egg.sampleCount > 0 ? egg.expressiveSum / egg.sampleCount : 55;
+      const { species, isShiny } = rollSpiritFromEgg({
+        highNotes: egg.highNotes,
+        lowNotes: egg.lowNotes,
+        chordNotes: egg.chordNotes,
+        avgExpressiveness: avgExpr,
+        skyPhase: timePowerRef.current.skyPhase,
+      });
+
+      const existing = state.spirits[species.id];
+      const isNew = !existing;
+      const newStars = existing ? Math.min(5, existing.stars + 1) : 1;
+
+      setState((prev) => {
+        const cur = prev.spirits[species.id];
+        const nextOwned = cur
+          ? {
+              ...cur,
+              stars: Math.min(5, cur.stars + 1),
+              isShiny: cur.isShiny || isShiny,
+            }
+          : {
+              speciesId: species.id,
+              nickname: species.name,
+              stars: 1,
+              friendship: 10,
+              isShiny,
+              hatchedAt: Date.now(),
+            };
+
+        const nextRoomSpirits =
+          !cur && prev.roomSpirits.length < 5
+            ? [...prev.roomSpirits, species.id]
+            : prev.roomSpirits;
+
+        return {
+          ...prev,
+          coins: prev.coins + (cur ? 300 : 150),
+          eggs: prev.eggs.map((e, i) =>
+            i === slotIndex ? createFreshEgg(slotIndex, Date.now()) : e
+          ),
+          spirits: {
+            ...prev.spirits,
+            [species.id]: nextOwned,
+          },
+          roomSpirits: nextRoomSpirits,
+        };
+      });
+
+      playSfx(isShiny || species.rarity === 'UR' ? 'harvestPremium' : 'harvest');
+      return { species, isShiny, isNew, newStars };
+    },
+    [state.eggs, state.spirits]
+  );
+
+  const unlockEggSlot = useCallback(() => {
+    const nextSlot = state.unlockedEggSlots + 1;
+    const price = EGG_SLOT_PRICES[nextSlot];
+    if (!price) return;
+    if (state.coins < price) {
+      playSfx('error');
+      showToast(`コインが足りません（必要: ${price.toLocaleString()} G）`);
+      return;
+    }
+    setState((prev) => ({
+      ...prev,
+      coins: prev.coins - price,
+      unlockedEggSlots: nextSlot,
+    }));
+    playSfx('levelUp');
+    showToast(`🥚 音のタマゴを同時に ${nextSlot}個 あたためられるようになりました！`);
+  }, [state.coins, state.unlockedEggSlots, showToast]);
+
+  const toggleRoomSpirit = useCallback(
+    (speciesId: string) => {
+      if (!state.spirits[speciesId]) return;
+      const isIn = state.roomSpirits.includes(speciesId);
+      if (!isIn && state.roomSpirits.length >= 5) {
+        playSfx('error');
+        showToast('お部屋に出せる精霊は最大5匹までです！');
+        return;
+      }
+      playSfx('tap');
+      setState((prev) => ({
+        ...prev,
+        roomSpirits: isIn
+          ? prev.roomSpirits.filter((id) => id !== speciesId)
+          : [...prev.roomSpirits, speciesId],
+      }));
+    },
+    [state.roomSpirits, state.spirits, showToast]
+  );
+
+  const renameSpirit = useCallback(
+    (speciesId: string, nickname: string) => {
+      const trimmed = nickname.trim().slice(0, 12);
+      if (!trimmed || !state.spirits[speciesId]) return;
+      playSfx('tap');
+      setState((prev) => ({
+        ...prev,
+        spirits: {
+          ...prev.spirits,
+          [speciesId]: {
+            ...prev.spirits[speciesId],
+            nickname: trimmed,
+          },
+        },
+      }));
+      showToast(`✏️ なまえを「${trimmed}」に変更しました！`);
+    },
+    [state.spirits, showToast]
+  );
+
+  const feedResident = useCallback(
+    (target: 'pinomaru' | string, foodId: string): { isFavorite: boolean; gain: number } | null => {
+      const food = FOOD_MAP[foodId];
+      if (!food) return null;
+      const ownedCount = state.foods[foodId] || 0;
+      if (ownedCount <= 0) {
+        playSfx('error');
+        showToast('そのおやつを持っていません！ショップで買おう');
+        return null;
+      }
+
+      const isPinomaru = target === 'pinomaru';
+      const species = !isPinomaru ? SPIRIT_MAP[target] : null;
+      const isFavorite = isPinomaru
+        ? foodId === 'food_shortcake' || foodId === 'food_gold_tart' || foodId === 'food_pancake'
+        : species?.favoriteFoodId === foodId;
+      const gain = isFavorite ? food.friendshipGain * 2 : food.friendshipGain;
+
+      setState((prev) => {
+        const nextFoods = { ...prev.foods, [foodId]: Math.max(0, (prev.foods[foodId] || 0) - 1) };
+        if (isPinomaru) {
+          return {
+            ...prev,
+            foods: nextFoods,
+            pinomaruFriendship: Math.min(1000, prev.pinomaruFriendship + gain),
+            mascotExp: prev.mascotExp + (isFavorite ? 120 : 50),
+          };
+        }
+        const sp = prev.spirits[target];
+        if (!sp) return prev;
+        return {
+          ...prev,
+          foods: nextFoods,
+          spirits: {
+            ...prev.spirits,
+            [target]: {
+              ...sp,
+              friendship: Math.min(1000, sp.friendship + gain),
+            },
+          },
+          mascotExp: prev.mascotExp + (isFavorite ? 80 : 30),
+        };
+      });
+
+      playSfx(isFavorite ? 'harvestPremium' : 'pet');
+      const targetName = isPinomaru ? 'ピノまる' : state.spirits[target]?.nickname || species?.name || '';
+      showToast(
+        isFavorite
+          ? `😍 ${targetName}の大好物！「${food.name}」でなかよし度 +${gain}！`
+          : `😋 ${targetName}が「${food.name}」を喜んで食べたよ！（なかよし度 +${gain}）`
+      );
+      return { isFavorite, gain };
+    },
+    [state.foods, state.spirits, showToast]
+  );
+
+  const buyFood = useCallback(
+    (foodId: string, count = 1) => {
+      const food = FOOD_MAP[foodId];
+      if (!food) return;
+      const totalCost = food.price * count;
+      if (state.coins < totalCost) {
+        playSfx('error');
+        showToast('コインが足りません！');
+        return;
+      }
+      playSfx('coin');
+      setState((prev) => ({
+        ...prev,
+        coins: prev.coins - totalCost,
+        foods: {
+          ...prev.foods,
+          [foodId]: (prev.foods[foodId] || 0) + count,
+        },
+      }));
+      showToast(`${food.emoji} ${food.name} を ${count}個 買いました！`);
+    },
+    [state.coins, showToast]
+  );
+
+  const buySelectShopItem = useCallback(
+    (kind: 'house' | 'outfit', itemId: string) => {
+      const item = kind === 'house' ? HOUSE_ITEM_MAP[itemId] : OUTFIT_MAP[itemId];
+      if (!item) return;
+      const alreadyOwned =
+        kind === 'house'
+          ? state.ownedHouseItems.includes(itemId)
+          : state.ownedOutfits.includes(itemId);
+      if (alreadyOwned) {
+        showToast('すでに持っています！');
+        return;
+      }
+      if (state.coins < item.price) {
+        playSfx('error');
+        showToast('コインが足りません！');
+        return;
+      }
+      playSfx('coin');
+      setState((prev) => ({
+        ...prev,
+        coins: prev.coins - item.price,
+        ownedHouseItems:
+          kind === 'house' ? [...prev.ownedHouseItems, itemId] : prev.ownedHouseItems,
+        ownedOutfits:
+          kind === 'outfit' ? [...prev.ownedOutfits, itemId] : prev.ownedOutfits,
+      }));
+      showToast(`🛍️ ${item.emoji}「${item.name}」をゲットしました！`);
+    },
+    [state.coins, state.ownedHouseItems, state.ownedOutfits, showToast]
+  );
+
+  const pullGacha = useCallback(
+    (
+      poolType: 'house' | 'outfit',
+      count: 1 | 10,
+      useTicket: boolean
+    ): Array<{
+      id: string;
+      name: string;
+      emoji: string;
+      rarity: 'N' | 'R' | 'SR' | 'UR';
+      isNew: boolean;
+      bonusFoodEmoji?: string;
+    }> | null => {
+      const coinCost = count === 10 ? 4500 : 500;
+      if (useTicket) {
+        if (state.gachaTickets < count) {
+          playSfx('error');
+          showToast(`ガチャチケットが足りません（必要: ${count}枚）`);
+          return null;
+        }
+      } else if (state.coins < coinCost) {
+        playSfx('error');
+        showToast(`コインが足りません（必要: ${coinCost.toLocaleString()} G）`);
+        return null;
+      }
+
+      const pool: Array<{ id: string; name: string; emoji: string; rarity: 'N' | 'R' | 'SR' | 'UR' }> =
+        poolType === 'house'
+          ? ALL_HOUSE_ITEMS.filter((i) => i.price > 0)
+          : OUTFITS;
+
+      const ownedSet = new Set(
+        poolType === 'house' ? state.ownedHouseItems : state.ownedOutfits
+      );
+
+      const results: Array<{
+        id: string;
+        name: string;
+        emoji: string;
+        rarity: 'N' | 'R' | 'SR' | 'UR';
+        isNew: boolean;
+        bonusFoodEmoji?: string;
+      }> = [];
+      let duplicateCoins = 0;
+      const bonusFoods: Record<string, number> = {};
+
+      for (let i = 0; i < count; i++) {
+        const picked = rollGachaPool(pool);
+        const isNew = !ownedSet.has(picked.id);
+        ownedSet.add(picked.id);
+        if (!isNew) {
+          duplicateCoins += 100;
+          const randFood = FOODS[Math.floor(Math.random() * FOODS.length)];
+          bonusFoods[randFood.id] = (bonusFoods[randFood.id] || 0) + 1;
+          results.push({
+            id: picked.id,
+            name: picked.name,
+            emoji: picked.emoji,
+            rarity: picked.rarity,
+            isNew: false,
+            bonusFoodEmoji: randFood.emoji,
+          });
+        } else {
+          results.push({
+            id: picked.id,
+            name: picked.name,
+            emoji: picked.emoji,
+            rarity: picked.rarity,
+            isNew: true,
+          });
+        }
+      }
+
+      setState((prev) => {
+        const nextFoods = { ...prev.foods };
+        for (const [fid, qty] of Object.entries(bonusFoods)) {
+          nextFoods[fid] = (nextFoods[fid] || 0) + qty;
+        }
+        return {
+          ...prev,
+          coins: prev.coins - (useTicket ? 0 : coinCost) + duplicateCoins,
+          gachaTickets: prev.gachaTickets - (useTicket ? count : 0),
+          ownedHouseItems:
+            poolType === 'house' ? Array.from(ownedSet) : prev.ownedHouseItems,
+          ownedOutfits:
+            poolType === 'outfit' ? Array.from(ownedSet) : prev.ownedOutfits,
+          foods: nextFoods,
+        };
+      });
+
+      const hasRare = results.some((r) => r.rarity === 'UR' || r.rarity === 'SR');
+      playSfx(hasRare ? 'harvestPremium' : 'harvest');
+      return results;
+    },
+    [state.coins, state.gachaTickets, state.ownedHouseItems, state.ownedOutfits, showToast]
+  );
+
+  const setRoomWallpaper = useCallback((wallpaperId: string) => {
+    playSfx('tap');
+    setState((prev) => ({
+      ...prev,
+      roomConfig: { ...prev.roomConfig, wallpaperId },
+    }));
+  }, []);
+
+  const setRoomFloor = useCallback((floorId: string) => {
+    playSfx('tap');
+    setState((prev) => ({
+      ...prev,
+      roomConfig: { ...prev.roomConfig, floorId },
+    }));
+  }, []);
+
+  const setRoomFurniture = useCallback((slotIndex: number, furnitureId: string | null) => {
+    playSfx('tap');
+    setState((prev) => {
+      const nextSlots = [...prev.roomConfig.slots];
+      nextSlots[slotIndex] = furnitureId;
+      return {
+        ...prev,
+        roomConfig: { ...prev.roomConfig, slots: nextSlots },
+      };
+    });
+  }, []);
+
+  const upgradeRoom = useCallback(() => {
+    const nextTier = ROOM_UPGRADE_TIERS.find((t) => t.level === state.roomLevel + 1);
+    if (!nextTier) return;
+    if (state.coins < nextTier.cost) {
+      playSfx('error');
+      showToast(`コインが足りません（必要: ${nextTier.cost.toLocaleString()} G）`);
+      return;
+    }
+    playSfx('levelUp');
+    setState((prev) => ({
+      ...prev,
+      coins: prev.coins - nextTier.cost,
+      roomLevel: nextTier.level,
+    }));
+    showToast(`🏡 お部屋を「${nextTier.name}」（家具${nextTier.slots}枠）に増築しました！`);
+  }, [state.coins, state.roomLevel, showToast]);
+
+  const setPinomaruOutfitSlot = useCallback(
+    (slot: 'hat' | 'face' | 'body', itemId: string | null) => {
+      playSfx('tap');
+      setState((prev) => ({
+        ...prev,
+        pinomaruOutfit: {
+          ...prev.pinomaruOutfit,
+          [slot === 'hat' ? 'hatId' : slot === 'face' ? 'faceId' : 'bodyId']: itemId,
+        },
+      }));
+    },
+    []
+  );
+
   const todayLog = state.dailyLogs[todayKey] || {
     date: todayKey,
     keystrokes: 0,
@@ -1800,5 +2282,18 @@ export function usePianoFarm() {
     playPinomaruSong,
     stopPinomaruSong,
     sendBleMidi,
+    hatchEgg,
+    unlockEggSlot,
+    toggleRoomSpirit,
+    renameSpirit,
+    feedResident,
+    buyFood,
+    buySelectShopItem,
+    pullGacha,
+    setRoomWallpaper,
+    setRoomFloor,
+    setRoomFurniture,
+    upgradeRoom,
+    setPinomaruOutfitSlot,
   };
 }

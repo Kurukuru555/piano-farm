@@ -25,6 +25,39 @@ export function getLocalDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export const EGG_REQUIRED_POINTS = 1200;
+export const EGG_SLOT_PRICES: Record<number, number> = {
+  2: 15000,
+  3: 60000,
+};
+
+export const ROOM_UPGRADE_TIERS: Array<{
+  level: number;
+  name: string;
+  slots: number;
+  cost: number;
+}> = [
+  { level: 1, name: '1F 音楽スタジオ', slots: 4, cost: 0 },
+  { level: 2, name: 'ひろびろスタジオ', slots: 6, cost: 25000 },
+  { level: 3, name: '2F 星空テラス', slots: 8, cost: 80000 },
+  { level: 4, name: 'グランドコンサートホール', slots: 10, cost: 200000 },
+  { level: 5, name: '👑 伝説の音楽パレス', slots: 12, cost: 500000 },
+];
+
+export function createFreshEgg(slotIndex: number, nowMs = Date.now()) {
+  return {
+    slotIndex,
+    progress: 0,
+    requiredPoints: EGG_REQUIRED_POINTS,
+    highNotes: 0,
+    lowNotes: 0,
+    chordNotes: 0,
+    expressiveSum: 0,
+    sampleCount: 0,
+    startedAt: nowMs,
+  };
+}
+
 export function createInitialState(nowMs = Date.now()): GameState {
   const seeds = CROPS.reduce(
     (acc, crop) => {
@@ -85,6 +118,32 @@ export function createInitialState(nowMs = Date.now()): GameState {
     coinJumpHighScore: 0,
     marioClearedStage: 0,
     marioClearedCodes: [],
+    unlockedEggSlots: 1,
+    eggs: [createFreshEgg(0, nowMs), createFreshEgg(1, nowMs), createFreshEgg(2, nowMs)],
+    spirits: {},
+    roomSpirits: [],
+    ownedHouseItems: ['wp_forest', 'fl_wood', 'fn_plant', 'fn_stool'],
+    ownedOutfits: ['hat_ribbon'],
+    roomLevel: 1,
+    roomConfig: {
+      wallpaperId: 'wp_forest',
+      floorId: 'fl_wood',
+      slots: ['fn_plant', 'fn_stool', null, null, null, null, null, null, null, null, null, null],
+    },
+    pinomaruOutfit: {
+      hatId: null,
+      faceId: null,
+      bodyId: null,
+    },
+    pinomaruFriendship: 0,
+    foods: {
+      food_cookie: 3,
+      food_pancake: 2,
+      food_shortcake: 1,
+    },
+    gachaTickets: 3, // Welcome bonus tickets so players can try gacha right away!
+    ticketMilestoneDate: null,
+    ticketMilestonesClaimed: [],
   };
 }
 
@@ -130,6 +189,52 @@ export function loadGameState(): GameState {
         typeof parsed.marioClearedStage === 'number' ? parsed.marioClearedStage : 0,
       marioClearedCodes: Array.isArray(parsed.marioClearedCodes)
         ? parsed.marioClearedCodes
+        : [],
+      unlockedEggSlots:
+        typeof parsed.unlockedEggSlots === 'number'
+          ? Math.max(1, Math.min(3, parsed.unlockedEggSlots))
+          : base.unlockedEggSlots,
+      eggs:
+        Array.isArray(parsed.eggs) && parsed.eggs.length === 3
+          ? parsed.eggs
+          : base.eggs,
+      spirits: parsed.spirits && typeof parsed.spirits === 'object' ? parsed.spirits : {},
+      roomSpirits: Array.isArray(parsed.roomSpirits) ? parsed.roomSpirits.slice(0, 5) : [],
+      ownedHouseItems:
+        Array.isArray(parsed.ownedHouseItems) && parsed.ownedHouseItems.length > 0
+          ? parsed.ownedHouseItems
+          : base.ownedHouseItems,
+      ownedOutfits:
+        Array.isArray(parsed.ownedOutfits) ? parsed.ownedOutfits : base.ownedOutfits,
+      roomLevel:
+        typeof parsed.roomLevel === 'number'
+          ? Math.max(1, Math.min(5, parsed.roomLevel))
+          : 1,
+      roomConfig: parsed.roomConfig
+        ? {
+            wallpaperId: parsed.roomConfig.wallpaperId || 'wp_forest',
+            floorId: parsed.roomConfig.floorId || 'fl_wood',
+            slots: Array.from({ length: 12 }, (_, idx) => parsed.roomConfig?.slots?.[idx] ?? null),
+          }
+        : base.roomConfig,
+      pinomaruOutfit: parsed.pinomaruOutfit
+        ? {
+            hatId: parsed.pinomaruOutfit.hatId ?? null,
+            faceId: parsed.pinomaruOutfit.faceId ?? null,
+            bodyId: parsed.pinomaruOutfit.bodyId ?? null,
+          }
+        : base.pinomaruOutfit,
+      pinomaruFriendship:
+        typeof parsed.pinomaruFriendship === 'number' ? parsed.pinomaruFriendship : 0,
+      foods:
+        parsed.foods && typeof parsed.foods === 'object'
+          ? parsed.foods
+          : base.foods,
+      gachaTickets:
+        typeof parsed.gachaTickets === 'number' ? parsed.gachaTickets : base.gachaTickets,
+      ticketMilestoneDate: parsed.ticketMilestoneDate ?? null,
+      ticketMilestonesClaimed: Array.isArray(parsed.ticketMilestonesClaimed)
+        ? parsed.ticketMilestonesClaimed
         : [],
     };
   } catch {

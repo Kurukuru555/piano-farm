@@ -23,7 +23,40 @@ export type HealthStatus = 'healthy' | 'dry' | 'wilted' | 'withered';
 
 export type SkyPhase = 'morning' | 'day' | 'sunset' | 'dusk' | 'night';
 
-export type TabId = 'farm' | 'game' | 'market' | 'shop' | 'world' | 'log';
+export type TabId = 'house' | 'spirits' | 'gacha' | 'deco' | 'game' | 'log';
+
+export interface SoundEgg {
+  slotIndex: number;
+  progress: number;
+  requiredPoints: number;
+  highNotes: number;
+  lowNotes: number;
+  chordNotes: number;
+  expressiveSum: number;
+  sampleCount: number;
+  startedAt: number;
+}
+
+export interface OwnedSpirit {
+  speciesId: string;
+  nickname: string;
+  stars: number; // 1..5
+  friendship: number; // 0..1000 (Lv.1..10)
+  isShiny: boolean;
+  hatchedAt: number;
+}
+
+export interface RoomConfig {
+  wallpaperId: string;
+  floorId: string;
+  slots: Array<string | null>; // up to 12 furniture slots depending on roomLevel
+}
+
+export interface PinomaruOutfit {
+  hatId: string | null;
+  faceId: string | null;
+  bodyId: string | null;
+}
 
 export type DestinationId =
   | 'japan'
@@ -190,6 +223,21 @@ export interface GameState {
   coinJumpHighScore: number;
   marioClearedStage: number; // 0..15 total cleared count
   marioClearedCodes: string[]; // e.g. ['1-1', '1-5', '3-5']
+  // ---- New House & Sound Spirits Collection (migrated safely from old saves) ----
+  unlockedEggSlots: number; // 1..3
+  eggs: SoundEgg[];
+  spirits: Record<string, OwnedSpirit>;
+  roomSpirits: string[]; // up to 5 speciesIds displayed in the room
+  ownedHouseItems: string[]; // wallpaper, floor, furniture IDs
+  ownedOutfits: string[]; // pinomaru outfit IDs
+  roomLevel: number; // 1..5 (4 / 6 / 8 / 10 / 12 furniture slots)
+  roomConfig: RoomConfig;
+  pinomaruOutfit: PinomaruOutfit;
+  pinomaruFriendship: number; // 0..1000
+  foods: Record<string, number>;
+  gachaTickets: number;
+  ticketMilestoneDate: string | null;
+  ticketMilestonesClaimed: number[]; // e.g. [500, 1000]
 }
 
 export type MidiEvent =

@@ -1,23 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Gamepad2, Globe, ShoppingBag, Sprout, Store } from 'lucide-react';
+import { BarChart3, Gamepad2, Gift, Home, Shirt, Sparkles } from 'lucide-react';
 import { BleConnectModal } from './components/BleConnectModal';
 import { CoinJumpGame } from './components/CoinJumpGame';
 import { DebugPanel } from './components/DebugPanel';
-import { FarmTab } from './components/FarmTab';
+import { DecoTab } from './components/DecoTab';
+import { GachaTab } from './components/GachaTab';
 import { GameTab } from './components/GameTab';
 import { Header } from './components/Header';
+import { HouseTab } from './components/HouseTab';
 import { LogTab } from './components/LogTab';
 import { MarioAdventureGame } from './components/MarioAdventureGame';
-import { MarketTab } from './components/MarketTab';
 import { MascotCard } from './components/MascotCard';
 import { MetronomePanel } from './components/MetronomePanel';
 import { PianoBounceGame } from './components/PianoBounceGame';
 import { PianoReplayModal } from './components/PianoReplayModal';
-import { SeedModal } from './components/SeedModal';
-import { ShopTab } from './components/ShopTab';
 import { SkyBackdrop } from './components/SkyBackdrop';
+import { SpiritsTab } from './components/SpiritsTab';
 import { UpdateNoticeModal } from './components/UpdateNoticeModal';
-import { WorldTab } from './components/WorldTab';
 import {
   dismissUpdateNoticeForeverForCurrentVersion,
   shouldShowUpdateNotice,
@@ -25,20 +24,19 @@ import {
 import { usePianoFarm } from './hooks/usePianoFarm';
 import { useWakeLock } from './hooks/useWakeLock';
 import { isSfxEnabled, playSfx, setSfxEnabled } from './lib/sfx';
-import { CropId, PracticeRecording, TabId } from './types/game';
+import { PracticeRecording, TabId } from './types/game';
 
 const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'farm', label: '畑', icon: Sprout },
+  { id: 'house', label: 'ハウス', icon: Home },
+  { id: 'spirits', label: '精霊', icon: Sparkles },
+  { id: 'gacha', label: 'ガチャ', icon: Gift },
+  { id: 'deco', label: 'コーデ', icon: Shirt },
   { id: 'game', label: 'ゲーム', icon: Gamepad2 },
-  { id: 'market', label: 'マルシェ', icon: ShoppingBag },
-  { id: 'shop', label: 'ショップ', icon: Store },
-  { id: 'world', label: '世界旅', icon: Globe },
   { id: 'log', label: 'ログ', icon: BarChart3 },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('farm');
-  const [seedModalPlot, setSeedModalPlot] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>('house');
   const [bleModalOpen, setBleModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
@@ -75,21 +73,9 @@ export default function App() {
     }
   }, [isGameTime]);
 
-  const handleSelectSeed = (cropId: CropId) => {
-    if (seedModalPlot === null) return;
-    farm.plantSeed(seedModalPlot, cropId);
-    setSeedModalPlot(null);
-  };
-
-  const handleQuickBuyAndPlant = (cropId: CropId) => {
-    if (seedModalPlot === null) return;
-    farm.buySeed(cropId, 1);
-    // Defer plant slightly so state update commits cleanly
-    window.setTimeout(() => {
-      farm.plantSeed(seedModalPlot, cropId);
-      setSeedModalPlot(null);
-    }, 0);
-  };
+  const readyEggCount = farm.state.eggs
+    .slice(0, farm.state.unlockedEggSlots)
+    .filter((e) => e.progress >= e.requiredPoints).length;
 
   return (
     <div className="min-h-dvh relative pb-24">
@@ -126,14 +112,15 @@ export default function App() {
 
         {/* Main Content */}
         <main className="flex-1 px-3 pt-1 pb-4">
-          {activeTab === 'farm' && (
+          {activeTab === 'house' && (
             <div className="space-y-3">
               <MascotCard
                 progress={farm.mascotProgress}
                 skyPhase={farm.timePower.skyPhase}
-                health={farm.farmHealth.status}
+                health="healthy"
                 qualityRank={farm.expressiveness.rank}
                 isReacting={farm.mascotReacting}
+                outfit={farm.state.pinomaruOutfit}
                 currentDestination={farm.state.currentDestination}
                 bleConnected={farm.bleConnected}
                 playingSongStage={farm.playingPinomaruStage}
@@ -162,20 +149,17 @@ export default function App() {
                 onDismissResult={farm.dismissMetronomeResult}
               />
 
-              <FarmTab
+              <HouseTab
                 state={farm.state}
                 timePower={farm.timePower}
-                farmHealth={farm.farmHealth}
+                mascotProgress={farm.mascotProgress}
+                mascotReacting={farm.mascotReacting}
                 expressiveness={farm.expressiveness}
                 damperPressed={farm.damperPressed}
                 isSpamming={farm.isSpamming}
                 lastNoteInfo={farm.lastNoteInfo}
                 particles={farm.particles}
-                onOpenSeedModal={(idx) => setSeedModalPlot(idx)}
-                onHarvest={farm.harvestPlot}
-                onClearWithered={farm.clearWitheredPlot}
-                onApplyNutritionDrink={farm.applyNutritionDrink}
-                onGoToShop={() => setActiveTab('shop')}
+                todayKeystrokes={farm.todayLog.keystrokes}
                 isRecording={farm.isRecording}
                 recordingElapsedMs={farm.recordingElapsedMs}
                 recordingNoteCount={farm.recordingNoteCount}
@@ -183,13 +167,60 @@ export default function App() {
                 onStartRecording={farm.startRecording}
                 onStopRecording={farm.stopRecording}
                 onGoToLog={() => setActiveTab('log')}
+                onGoToDeco={() => setActiveTab('deco')}
+                onGoToGacha={() => setActiveTab('gacha')}
                 micConnected={farm.micConnected}
                 micLevel={farm.micLevel}
                 micSensitivity={farm.micSensitivity}
                 onChangeMicSensitivity={farm.updateMicSensitivity}
                 onDisconnectMic={farm.disconnectAcousticMic}
+                onHatchEgg={farm.hatchEgg}
+                onUnlockEggSlot={farm.unlockEggSlot}
+                onFeedResident={farm.feedResident}
               />
             </div>
+          )}
+
+          {activeTab === 'spirits' && (
+            <SpiritsTab
+              spirits={farm.state.spirits}
+              roomSpirits={farm.state.roomSpirits}
+              foods={farm.state.foods}
+              onToggleRoomSpirit={farm.toggleRoomSpirit}
+              onRenameSpirit={farm.renameSpirit}
+              onFeedResident={farm.feedResident}
+            />
+          )}
+
+          {activeTab === 'gacha' && (
+            <GachaTab
+              coins={farm.state.coins}
+              gachaTickets={farm.state.gachaTickets}
+              todayKey={farm.todayKey}
+              ownedHouseItems={farm.state.ownedHouseItems}
+              ownedOutfits={farm.state.ownedOutfits}
+              foods={farm.state.foods}
+              onPullGacha={farm.pullGacha}
+              onBuySelectShopItem={farm.buySelectShopItem}
+              onBuyFood={farm.buyFood}
+            />
+          )}
+
+          {activeTab === 'deco' && (
+            <DecoTab
+              coins={farm.state.coins}
+              mascotProgress={farm.mascotProgress}
+              roomLevel={farm.state.roomLevel}
+              roomConfig={farm.state.roomConfig}
+              pinomaruOutfit={farm.state.pinomaruOutfit}
+              ownedHouseItems={farm.state.ownedHouseItems}
+              ownedOutfits={farm.state.ownedOutfits}
+              onSetWallpaper={farm.setRoomWallpaper}
+              onSetFloor={farm.setRoomFloor}
+              onSetFurniture={farm.setRoomFurniture}
+              onUpgradeRoom={farm.upgradeRoom}
+              onSetOutfitSlot={farm.setPinomaruOutfitSlot}
+            />
           )}
 
           {activeTab === 'game' && (
@@ -211,42 +242,6 @@ export default function App() {
               onOpenCoinJump={() => {
                 if (isGameTime) setMarioMode('coin');
               }}
-            />
-          )}
-
-          {activeTab === 'market' && (
-            <MarketTab
-              basket={farm.state.basket}
-              boomingCrops={farm.boomingCrops}
-              todayKey={farm.todayKey}
-              worldSellMult={farm.worldBonuses.sellMult}
-              worldSellPct={farm.worldBonuses.sellPct}
-              onSellItem={farm.sellBasketItem}
-              onSellAll={farm.sellAllBasket}
-            />
-          )}
-
-          {activeTab === 'world' && (
-            <WorldTab
-              coins={farm.state.coins}
-              unlockedDestinations={farm.state.unlockedDestinations}
-              currentDestination={farm.state.currentDestination}
-              worldBonuses={farm.worldBonuses}
-              onTravel={farm.travelToDestination}
-            />
-          )}
-
-          {activeTab === 'shop' && (
-            <ShopTab
-              coins={farm.state.coins}
-              unlockedPlots={farm.state.unlockedPlots}
-              nextPlotPrice={farm.nextPlotPrice}
-              seeds={farm.state.seeds}
-              nutritionDrinksOwned={farm.state.nutritionDrinksOwned}
-              onBuySeed={farm.buySeed}
-              onExpandPlot={farm.expandPlot}
-              onBuyProtection={farm.buyProtection}
-              onBuyNutritionDrink={farm.buyNutritionDrink}
             />
           )}
 
@@ -312,7 +307,11 @@ export default function App() {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
                 const badgeCount =
-                  tab.id === 'market' ? farm.state.basket.length : 0;
+                  tab.id === 'house'
+                    ? readyEggCount
+                    : tab.id === 'gacha'
+                      ? farm.state.gachaTickets
+                      : 0;
 
                 return (
                   <button
@@ -412,18 +411,6 @@ export default function App() {
           onChangeOutputTarget={farm.setRecordingOutputTarget}
           sendMidi={farm.bleConnected ? farm.sendBleMidi : undefined}
           onClose={() => setReplayRecording(null)}
-        />
-      )}
-
-      {/* Seed Picker Modal */}
-      {seedModalPlot !== null && (
-        <SeedModal
-          plotIndex={seedModalPlot}
-          seeds={farm.state.seeds}
-          coins={farm.state.coins}
-          onSelectSeed={handleSelectSeed}
-          onQuickBuyAndPlant={handleQuickBuyAndPlant}
-          onClose={() => setSeedModalPlot(null)}
         />
       )}
 

@@ -4,7 +4,7 @@ import { PINOMARU_SONGS } from '../data/pinomaruSongs';
 import { DESTINATION_MAP } from '../data/worldMap';
 import { getMascotSpeech, MascotProgressInfo } from '../lib/mascot';
 import { playSfx } from '../lib/sfx';
-import { DestinationId, HealthStatus, QualityRank, SkyPhase } from '../types/game';
+import { DestinationId, HealthStatus, PinomaruOutfit, QualityRank, SkyPhase } from '../types/game';
 import { MascotArt, MascotMood } from './MascotArt';
 
 interface MascotCardProps {
@@ -13,6 +13,7 @@ interface MascotCardProps {
   health: HealthStatus;
   qualityRank: QualityRank;
   isReacting: boolean;
+  outfit?: PinomaruOutfit;
   currentDestination: DestinationId;
   bleConnected: boolean;
   playingSongStage: number | null;
@@ -28,6 +29,7 @@ export const MascotCard: React.FC<MascotCardProps> = ({
   health,
   qualityRank,
   isReacting,
+  outfit,
   currentDestination,
   bleConnected,
   playingSongStage,
@@ -95,6 +97,7 @@ export const MascotCard: React.FC<MascotCardProps> = ({
             mood={isPlayingAny ? 'happy' : mood}
             size={84}
             bouncing={isReacting || justTapped || isPlayingAny}
+            outfit={outfit}
           />
           <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black shadow-2xs border border-amber-500">
             Lv.{progress.level}

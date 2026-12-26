@@ -7,6 +7,7 @@ import {
   SPIRIT_SPECIES,
   SpiritSpecies,
 } from '../data/spiritsCatalog';
+import { playSfx } from '../lib/sfx';
 import { OwnedSpirit } from '../types/game';
 import { SpiritArt } from './SpiritArt';
 
@@ -33,6 +34,7 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
   const [selectedSpecies, setSelectedSpecies] = useState<SpiritSpecies | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [modalBubble, setModalBubble] = useState<string | null>(null);
 
   const ownedCount = Object.keys(spirits).length;
   const shinyCount = Object.values(spirits).filter((s) => s.isShiny).length;
@@ -87,6 +89,7 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
               onClick={() => {
                 setSelectedSpecies(spec);
                 setEditingName(false);
+                setModalBubble(null);
                 if (owned) setDraftName(owned.nickname);
               }}
               className={`relative rounded-2xl border-2 p-2 flex flex-col items-center text-center transition-all active:scale-95 ${
@@ -164,12 +167,26 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
             {selectedOwned ? (
               <>
                 <div className="flex items-center gap-3 bg-white rounded-2xl p-3 border border-amber-200">
-                  <SpiritArt
-                    species={selectedSpecies}
-                    isShiny={selectedOwned.isShiny}
-                    size={76}
-                    bouncing
-                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('pet');
+                      const line =
+                        selectedSpecies.speeches[
+                          Math.floor(Math.random() * selectedSpecies.speeches.length)
+                        ];
+                      setModalBubble(line);
+                    }}
+                    className="shrink-0 active:scale-95 transition-transform"
+                    title="タップでおしゃべり"
+                  >
+                    <SpiritArt
+                      species={selectedSpecies}
+                      isShiny={selectedOwned.isShiny}
+                      size={76}
+                      bouncing
+                    />
+                  </button>
                   <div className="flex-1 min-w-0 space-y-1">
                     {editingName ? (
                       <div className="flex items-center gap-1">
@@ -193,10 +210,15 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <h3 className="text-base font-black text-stone-800 truncate">
                           {selectedOwned.nickname}
                         </h3>
+                        {selectedOwned.nickname !== selectedSpecies.name && (
+                          <span className="text-[10px] font-bold text-stone-400">
+                            ({selectedSpecies.name})
+                          </span>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
@@ -216,9 +238,12 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
                       {FOOD_MAP[selectedSpecies.favoriteFoodId]?.emoji}{' '}
                       {FOOD_MAP[selectedSpecies.favoriteFoodId]?.name}
                     </div>
-                    <div className="flex items-center gap-2 text-xs font-black">
+                    <div className="flex items-center gap-2 text-xs font-black flex-wrap">
                       <span className="text-amber-500 flex items-center gap-0.5">
                         <Star className="w-3.5 h-3.5 fill-amber-400" />★{selectedOwned.stars}/5
+                      </span>
+                      <span className="text-emerald-700 text-[10.5px]">
+                        コイン+{RARITY_STYLE[selectedSpecies.rarity].coinBonus + (selectedOwned.stars - 1) * 3}%
                       </span>
                       <span className="text-rose-600 flex items-center gap-0.5">
                         <Heart className="w-3.5 h-3.5 fill-rose-500" />
@@ -231,6 +256,16 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
                       )}
                     </div>
                   </div>
+                </div>
+
+                {/* Encyclopedia Description + Live Speech Bubble */}
+                <div className="rounded-2xl bg-white/80 border border-amber-200 px-3 py-2 text-[11px] font-bold text-stone-700 space-y-1">
+                  <div>📖 {selectedSpecies.description}</div>
+                  {modalBubble && (
+                    <div className="rounded-xl bg-amber-100/90 text-amber-950 px-2.5 py-1.5 font-extrabold animate-bounce-in">
+                      💬 「{modalBubble}」
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -263,7 +298,16 @@ export const SpiritsTab: React.FC<SpiritsTabProps> = ({
                           key={food.id}
                           type="button"
                           disabled={qty <= 0}
-                          onClick={() => onFeedResident(selectedSpecies.id, food.id)}
+                          onClick={() => {
+                            const res = onFeedResident(selectedSpecies.id, food.id);
+                            if (res) {
+                              setModalBubble(
+                                res.isFavorite
+                                  ? `うわ〜っ！${food.name}だいすき！！😍 (+${res.gain})`
+                                  : `${food.name}おいしい〜！ありがとう😋 (+${res.gain})`
+                              );
+                            }
+                          }}
                           className={`rounded-xl border p-1.5 text-center transition-all ${
                             qty > 0
                               ? isFav

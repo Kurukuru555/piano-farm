@@ -26,6 +26,7 @@ interface DecoTabProps {
   onSetFurniture: (slotIndex: number, id: string | null) => void;
   onUpgradeRoom: () => void;
   onSetOutfitSlot: (slot: 'hat' | 'face' | 'body', id: string | null) => void;
+  onGoToGacha: () => void;
 }
 
 export const DecoTab: React.FC<DecoTabProps> = ({
@@ -41,6 +42,7 @@ export const DecoTab: React.FC<DecoTabProps> = ({
   onSetFurniture,
   onUpgradeRoom,
   onSetOutfitSlot,
+  onGoToGacha,
 }) => {
   const [subTab, setSubTab] = useState<'furniture' | 'wallfloor' | 'outfit'>('furniture');
   const [activeSlot, setActiveSlot] = useState<number>(0);
@@ -136,7 +138,7 @@ export const DecoTab: React.FC<DecoTabProps> = ({
         <div className="rounded-2xl bg-white/92 border border-amber-200 p-3.5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-stone-800">
-              枠 #{activeSlot + 1} に置く家具を選んでね
+              枠 #{activeSlot + 1} に置く家具を選んでね（所持 {FURNITURES.filter((f) => ownedHouseSet.has(f.id)).length}/{FURNITURES.length}）
             </span>
             <button
               type="button"
@@ -150,17 +152,25 @@ export const DecoTab: React.FC<DecoTabProps> = ({
           <div className="grid grid-cols-3 gap-1.5">
             {FURNITURES.filter((f) => ownedHouseSet.has(f.id)).map((f) => {
               const selected = roomConfig.slots[activeSlot] === f.id;
+              const placedElsewhere = roomConfig.slots
+                .slice(0, curTier.slots)
+                .some((sid, idx) => idx !== activeSlot && sid === f.id);
               return (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => onSetFurniture(activeSlot, f.id)}
-                  className={`rounded-xl border-2 p-2 text-center transition-all active:scale-95 ${
+                  className={`relative rounded-xl border-2 p-2 text-center transition-all active:scale-95 ${
                     selected
                       ? 'bg-emerald-50 border-emerald-500'
                       : 'bg-amber-50/50 border-amber-200'
                   }`}
                 >
+                  {(selected || placedElsewhere) && (
+                    <span className="absolute top-0.5 right-0.5 px-1 rounded bg-emerald-500 text-white text-[7.5px] font-black">
+                      {selected ? '選択中' : '配置中'}
+                    </span>
+                  )}
                   <div className="text-2xl">{f.emoji}</div>
                   <div className="text-[10px] font-extrabold text-stone-800 truncate mt-0.5">
                     {f.name}
@@ -281,8 +291,17 @@ export const DecoTab: React.FC<DecoTabProps> = ({
                   )}
                 </div>
                 {items.length === 0 ? (
-                  <div className="text-[10.5px] text-stone-400">
-                    ガチャやセレクトショップで集めよう！
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2">
+                    <span className="text-[10.5px] font-bold text-stone-500">
+                      まだ持っていません
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onGoToGacha}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500 text-white text-[10px] font-black active:scale-95"
+                    >
+                      ガチャへ →
+                    </button>
                   </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-1.5">

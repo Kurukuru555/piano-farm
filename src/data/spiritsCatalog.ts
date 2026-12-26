@@ -79,7 +79,7 @@ export const SPIRIT_SPECIES: SpiritSpecies[] = [
     motif: 'eighth',
     personality: 'げんきいっぱい',
     favoriteFoodId: 'food_omelette',
-    speeches: ['太阳パワー2倍だー！弾くぞー！', '明るい音がだーいすき！', 'ピノまるとお散歩したよ🌻'],
+    speeches: ['太陽パワー2倍だー！弾くぞー！', '明るい音がだーいすき！', 'ピノまるとお散歩したよ🌻'],
     description: '太陽の光をあびてリズムを刻む元気な精霊。',
   },
   {

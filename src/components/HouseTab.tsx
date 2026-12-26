@@ -112,6 +112,7 @@ export const HouseTab: React.FC<HouseTabProps> = ({
 
   const [chatBubble, setChatBubble] = useState<{ speaker: string; text: string } | null>(null);
   const [feedTarget, setFeedTarget] = useState<'pinomaru' | string | null>(null);
+  const [feedReaction, setFeedReaction] = useState<string | null>(null);
   const [hatchedModal, setHatchedModal] = useState<{
     species: SpiritSpecies;
     isShiny: boolean;
@@ -137,7 +138,10 @@ export const HouseTab: React.FC<HouseTabProps> = ({
   );
 
   const isDarkWallpaper =
-    wallpaper.id === 'wp_concert' || wallpaper.id === 'wp_galaxy' || wallpaper.id === 'wp_aquarium';
+    wallpaper.id === 'wp_concert' ||
+    wallpaper.id === 'wp_galaxy' ||
+    wallpaper.id === 'wp_aquarium' ||
+    wallpaper.id === 'wp_aurora_castle';
 
   const handleTapSpirit = (speciesId: string) => {
     const owned = state.spirits[speciesId];
@@ -250,7 +254,7 @@ export const HouseTab: React.FC<HouseTabProps> = ({
 
         {/* Wallpaper Area */}
         <div
-          className={`relative bg-gradient-to-b ${wallpaper.bgClass || 'from-amber-100 to-emerald-50'} px-3 pt-2.5 pb-4 min-h-[168px] flex flex-col justify-between`}
+          className={`relative bg-gradient-to-b ${wallpaper.bgClass || 'from-amber-100 to-emerald-50'} px-3 pt-2.5 pb-1 min-h-[164px] flex flex-col justify-between`}
         >
           {/* Room Header Overlay */}
           <div className="flex items-center justify-between gap-2">
@@ -292,11 +296,11 @@ export const HouseTab: React.FC<HouseTabProps> = ({
             </div>
           )}
 
-          {/* Placed Furniture Row */}
-          <div className="mt-3 flex flex-wrap items-end justify-center gap-2.5 min-h-[48px]">
+          {/* Placed Furniture Row (grounded cleanly along the floor edge & tappable!) */}
+          <div className="mt-3 flex flex-wrap items-end justify-center gap-2.5 min-h-[48px] translate-y-1">
             {activeFurniture.length === 0 ? (
               <span
-                className={`text-[10px] font-bold opacity-70 ${
+                className={`text-[10px] font-bold opacity-70 pb-2 ${
                   isDarkWallpaper ? 'text-indigo-200' : 'text-stone-600'
                 }`}
               >
@@ -304,13 +308,21 @@ export const HouseTab: React.FC<HouseTabProps> = ({
               </span>
             ) : (
               activeFurniture.map((item, idx) => (
-                <div
+                <button
                   key={`${item!.id}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    playSfx('tap');
+                    setChatBubble({
+                      speaker: `${item!.emoji} ${item!.name}`,
+                      text: item!.description,
+                    });
+                  }}
                   title={item!.name}
-                  className="text-3xl leading-none drop-shadow-sm hover:scale-110 transition-transform"
+                  className="text-3xl leading-none drop-shadow-sm hover:scale-110 active:scale-95 transition-transform"
                 >
                   {item!.emoji}
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -458,16 +470,23 @@ export const HouseTab: React.FC<HouseTabProps> = ({
 
             const pct = Math.min(100, Math.floor((egg.progress / egg.requiredPoints) * 100));
             const ready = egg.progress >= egg.requiredPoints;
+            const avgExpr = egg.sampleCount > 0 ? egg.expressiveSum / egg.sampleCount : 0;
             const styleHint =
               egg.sampleCount < 5
                 ? '弾いてあたためよう'
-                : egg.chordNotes / Math.max(1, egg.highNotes + egg.lowNotes) >= 0.35
-                  ? '🎶 和音系かも？'
-                  : egg.lowNotes > egg.highNotes * 1.15
-                    ? '🐻 低音系かも？'
-                    : egg.highNotes > egg.lowNotes * 1.15
-                      ? '✨ 高音系かも？'
-                      : '☀️ バランス系';
+                : avgExpr >= 72
+                  ? '👑 表現力系かも？'
+                  : egg.chordNotes / Math.max(1, egg.highNotes + egg.lowNotes) >= 0.35
+                    ? '🎶 和音系かも？'
+                    : timePower.skyPhase === 'sunset' || timePower.skyPhase === 'dusk'
+                      ? '🌇 夕暮れ系かも？'
+                      : egg.lowNotes > egg.highNotes * 1.15
+                        ? '🐻 低音系かも？'
+                        : egg.highNotes > egg.lowNotes * 1.15
+                          ? '✨ 高音系かも？'
+                          : timePower.skyPhase === 'morning'
+                            ? '☀️ 朝練系かも？'
+                            : '☀️ バランス系';
 
             return (
               <div
@@ -498,7 +517,9 @@ export const HouseTab: React.FC<HouseTabProps> = ({
                   </button>
                 ) : (
                   <div className="w-full">
-                    <div className="text-[9.5px] font-black tabular-nums mb-0.5">{pct}%</div>
+                    <div className="text-[9px] font-black tabular-nums mb-0.5">
+                      {pct}% <span className="opacity-70">({Math.floor(egg.progress)}/{egg.requiredPoints})</span>
+                    </div>
                     <div className="h-2 rounded-full bg-stone-200 overflow-hidden">
                       <div
                         className="h-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all duration-300"
@@ -638,7 +659,10 @@ export const HouseTab: React.FC<HouseTabProps> = ({
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               <button
                 type="button"
-                onClick={() => setFeedTarget('pinomaru')}
+                onClick={() => {
+                  setFeedTarget('pinomaru');
+                  setFeedReaction(null);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-black shrink-0 border ${
                   feedTarget === 'pinomaru'
                     ? 'bg-amber-400 text-amber-950 border-amber-500'
@@ -651,7 +675,10 @@ export const HouseTab: React.FC<HouseTabProps> = ({
                 <button
                   key={species.id}
                   type="button"
-                  onClick={() => setFeedTarget(species.id)}
+                  onClick={() => {
+                    setFeedTarget(species.id);
+                    setFeedReaction(null);
+                  }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-black shrink-0 border ${
                     feedTarget === species.id
                       ? 'bg-amber-400 text-amber-950 border-amber-500'
@@ -662,6 +689,40 @@ export const HouseTab: React.FC<HouseTabProps> = ({
                 </button>
               ))}
             </div>
+
+            {/* Live Friendship Progress + Reaction inside Modal */}
+            {(() => {
+              const curFriend =
+                feedTarget === 'pinomaru'
+                  ? state.pinomaruFriendship
+                  : state.spirits[feedTarget]?.friendship ?? 0;
+              const lv = Math.floor(curFriend / 100) + 1;
+              const pct = curFriend >= 1000 ? 100 : curFriend % 100;
+              return (
+                <div className="rounded-2xl bg-white border border-amber-200 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-black">
+                    <span className="text-rose-600 flex items-center gap-1">
+                      <Heart className="w-3.5 h-3.5 fill-rose-500" />
+                      なかよし Lv.{lv} {curFriend >= 1000 ? '(MAX!)' : ''}
+                    </span>
+                    <span className="text-[10px] text-stone-500 tabular-nums">
+                      {curFriend >= 1000 ? '1000 / 1000' : `次のLvまであと ${100 - pct}`}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-rose-100 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-rose-400 to-amber-400 transition-all duration-300"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  {feedReaction && (
+                    <div className="text-xs font-extrabold text-amber-900 bg-amber-100/90 rounded-xl px-2.5 py-1.5 text-center animate-bounce-in">
+                      {feedReaction}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Food Grid */}
             <div className="grid grid-cols-2 gap-2">
@@ -675,15 +736,15 @@ export const HouseTab: React.FC<HouseTabProps> = ({
                     onClick={() => {
                       const res = onFeedResident(feedTarget, food.id);
                       if (res) {
-                        setChatBubble({
-                          speaker:
-                            feedTarget === 'pinomaru'
-                              ? 'ピノまる'
-                              : state.spirits[feedTarget]?.nickname || '',
-                          text: res.isFavorite
-                            ? `うわ〜っ！${food.name}だいすき！！😍`
-                            : `${food.name}おいしい〜！ありがとう😋`,
-                        });
+                        const speaker =
+                          feedTarget === 'pinomaru'
+                            ? 'ピノまる'
+                            : state.spirits[feedTarget]?.nickname || '';
+                        const text = res.isFavorite
+                          ? `うわ〜っ！${food.name}だいすき！！😍 (+${res.gain})`
+                          : `${food.name}おいしい〜！ありがとう😋 (+${res.gain})`;
+                        setFeedReaction(`${speaker}「${text}」`);
+                        setChatBubble({ speaker, text });
                       }
                     }}
                     className={`rounded-2xl border p-2.5 text-left flex items-center gap-2 transition-all ${

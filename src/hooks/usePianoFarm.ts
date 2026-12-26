@@ -1913,6 +1913,14 @@ export function usePianoFarm() {
 
   const buyEggWarmer = useCallback(() => {
     const cost = 1500;
+    const hasWarming = state.eggs
+      .slice(0, state.unlockedEggSlots)
+      .some((e) => e.progress < e.requiredPoints);
+    if (!hasWarming) {
+      playSfx('error');
+      showToast('あたため中のタマゴがありません！先にかえしてね');
+      return;
+    }
     if (state.coins < cost) {
       playSfx('error');
       showToast('コインが足りません（必要: 1,500 G）');
@@ -1929,7 +1937,7 @@ export function usePianoFarm() {
     }));
     playSfx('drink');
     showToast('🔥 ほっかほかカイロ使用！あたため中の全タマゴ +1,500pt！');
-  }, [state.coins, showToast]);
+  }, [state.coins, state.eggs, state.unlockedEggSlots, showToast]);
 
   const buyShinyPowder = useCallback(() => {
     const cost = 4000;
@@ -2215,18 +2223,30 @@ export function usePianoFarm() {
         emoji: string;
         rarity: 'N' | 'R' | 'SR' | 'UR';
         isNew: boolean;
+        bonusCoins?: number;
         bonusFoodEmoji?: string;
       }> = [];
       let duplicateCoins = 0;
       const bonusFoods: Record<string, number> = {};
+      const dupCoinByRarity: Record<'N' | 'R' | 'SR' | 'UR', number> = {
+        N: 100,
+        R: 200,
+        SR: 350,
+        UR: 500,
+      };
+      const regularFoods = FOODS.filter((f) => f.price <= 400);
 
       for (let i = 0; i < count; i++) {
         const picked = rollGachaPool(pool);
         const isNew = !ownedSet.has(picked.id);
         ownedSet.add(picked.id);
         if (!isNew) {
-          duplicateCoins += 100;
-          const randFood = FOODS[Math.floor(Math.random() * FOODS.length)];
+          const refund = dupCoinByRarity[picked.rarity];
+          duplicateCoins += refund;
+          const randFood =
+            picked.rarity === 'UR'
+              ? FOODS[FOODS.length - 1]
+              : regularFoods[Math.floor(Math.random() * regularFoods.length)];
           bonusFoods[randFood.id] = (bonusFoods[randFood.id] || 0) + 1;
           results.push({
             id: picked.id,
@@ -2234,6 +2254,7 @@ export function usePianoFarm() {
             emoji: picked.emoji,
             rarity: picked.rarity,
             isNew: false,
+            bonusCoins: refund,
             bonusFoodEmoji: randFood.emoji,
           });
         } else {

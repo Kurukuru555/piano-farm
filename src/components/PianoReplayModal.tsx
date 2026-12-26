@@ -898,13 +898,14 @@ export const PianoReplayModal: React.FC<PianoReplayModalProps> = ({
     const drawPedalHud = (
       ctx: CanvasRenderingContext2D,
       cw: number,
-      ch: number,
+      _ch: number,
       damperAmt: number
     ) => {
-      const boxW = 108;
-      const boxH = 54;
+      // Positioned in upper-right stage corner so high treble keys are never covered!
+      const boxW = 98;
+      const boxH = 50;
       const bx = cw - boxW - 10;
-      const by = ch - boxH - 8;
+      const by = 8;
 
       ctx.save();
       ctx.fillStyle = 'rgba(15, 12, 10, 0.84)';

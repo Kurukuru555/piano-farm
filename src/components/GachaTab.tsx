@@ -9,6 +9,7 @@ interface GachaResultItem {
   emoji: string;
   rarity: 'N' | 'R' | 'SR' | 'UR';
   isNew: boolean;
+  bonusCoins?: number;
   bonusFoodEmoji?: string;
 }
 
@@ -21,6 +22,7 @@ interface GachaTabProps {
   ownedHouseItems: string[];
   ownedOutfits: string[];
   foods: Record<string, number>;
+  hasWarmingEggs: boolean;
   onPullGacha: (
     pool: 'house' | 'outfit',
     count: 1 | 10,
@@ -43,6 +45,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
   ownedHouseItems,
   ownedOutfits,
   foods,
+  hasWarmingEggs,
   onPullGacha,
   onBuySelectShopItem,
   onBuyFood,
@@ -52,12 +55,35 @@ export const GachaTab: React.FC<GachaTabProps> = ({
   onBuyShinyPowder,
 }) => {
   const [pool, setPool] = useState<'house' | 'outfit'>('house');
+  const [payMode, setPayMode] = useState<'ticket' | 'coin'>(
+    gachaTickets >= 1 ? 'ticket' : 'coin'
+  );
   const [gachaResults, setGachaResults] = useState<GachaResultItem[] | null>(null);
 
   const selectShop = useMemo(
     () => getDailySelectShop(todayKey, pinomaruLevel),
     [pinomaruLevel, todayKey]
   );
+
+  const unlockedPoolItems = useMemo(() => {
+    return pool === 'house'
+      ? ALL_HOUSE_ITEMS.filter((i) => i.price > 0 && (i.minPinomaruLevel ?? 1) <= pinomaruLevel)
+      : OUTFITS.filter((o) => (o.minPinomaruLevel ?? 1) <= pinomaruLevel);
+  }, [pinomaruLevel, pool]);
+
+  const ownedInPoolCount = useMemo(() => {
+    const ownedSet = new Set(pool === 'house' ? ownedHouseItems : ownedOutfits);
+    return unlockedPoolItems.filter((i) => ownedSet.has(i.id)).length;
+  }, [ownedHouseItems, ownedOutfits, pool, unlockedPoolItems]);
+
+  const canPull1 =
+    payMode === 'ticket'
+      ? gachaTickets >= 1
+      : coins >= 500 && dailyCoinGachaRemaining >= 1;
+  const canPull10 =
+    payMode === 'ticket'
+      ? gachaTickets >= 10
+      : coins >= 4500 && dailyCoinGachaRemaining >= 10;
 
   const nextUnlockLv = useMemo(() => {
     const lockedLevels = [...ALL_HOUSE_ITEMS, ...OUTFITS]
@@ -115,9 +141,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         <div className="rounded-2xl bg-white/10 border border-white/15 p-3 text-center space-y-1">
           <div className="text-3xl">{pool === 'house' ? '🏆🌈🎹💎' : '👑🎧🦋🎩'}</div>
           <div className="text-xs font-extrabold text-amber-100">
-            {pool === 'house'
-              ? 'UR「黄金のグランドピアノ」「銀河ステーション」など全36種！'
-              : 'UR「プリンセスティアラ」「にじいろ天使の羽根」など全20種！'}
+            所持中：{ownedInPoolCount} / {unlockedPoolItems.length}種（排出率 UR 8% / SR 20% / R 34%）
           </div>
           <div className="text-[10px] text-indigo-200 space-y-0.5">
             <div>
@@ -131,26 +155,62 @@ export const GachaTab: React.FC<GachaTabProps> = ({
           </div>
         </div>
 
+        {/* Ticket vs Coin Payment Toggle */}
+        <div className="grid grid-cols-2 gap-1.5 bg-black/25 p-1 rounded-xl text-[11px] font-black">
+          <button
+            type="button"
+            onClick={() => setPayMode('ticket')}
+            className={`py-1 rounded-lg transition-all ${
+              payMode === 'ticket'
+                ? 'bg-emerald-400 text-stone-950'
+                : 'text-indigo-200 hover:text-white'
+            }`}
+          >
+            🎟️ チケで引く ({gachaTickets}枚)
+          </button>
+          <button
+            type="button"
+            onClick={() => setPayMode('coin')}
+            className={`py-1 rounded-lg transition-all ${
+              payMode === 'coin'
+                ? 'bg-amber-400 text-stone-950'
+                : 'text-indigo-200 hover:text-white'
+            }`}
+          >
+            💰 コインで引く (残{dailyCoinGachaRemaining}回)
+          </button>
+        </div>
+
         {/* Pull Buttons */}
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => handlePull(1, gachaTickets >= 1)}
-            className="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-stone-950 font-black text-xs shadow-sm active:scale-95"
+            disabled={!canPull1}
+            onClick={() => handlePull(1, payMode === 'ticket')}
+            className={`py-2.5 px-3 rounded-2xl font-black text-xs shadow-sm transition-all ${
+              canPull1
+                ? 'bg-gradient-to-r from-emerald-400 to-teal-500 text-stone-950 active:scale-95'
+                : 'bg-slate-700/70 text-slate-400 cursor-not-allowed'
+            }`}
           >
             <div>1回まわす</div>
             <div className="text-[10px] opacity-85">
-              {gachaTickets >= 1 ? '🎟️ チケ1枚' : '💰 500 G'}
+              {payMode === 'ticket' ? '🎟️ チケ1枚' : '💰 500 G'}
             </div>
           </button>
           <button
             type="button"
-            onClick={() => handlePull(10, gachaTickets >= 10)}
-            className="py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-stone-950 font-black text-xs shadow-sm active:scale-95"
+            disabled={!canPull10}
+            onClick={() => handlePull(10, payMode === 'ticket')}
+            className={`py-2.5 px-3 rounded-2xl font-black text-xs shadow-sm transition-all ${
+              canPull10
+                ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-stone-950 active:scale-95'
+                : 'bg-slate-700/70 text-slate-400 cursor-not-allowed'
+            }`}
           >
             <div>✨ 10連ガチャ！</div>
             <div className="text-[10px] opacity-85">
-              {gachaTickets >= 10 ? '🎟️ チケ10枚' : '💰 4,500 G（お得！）'}
+              {payMode === 'ticket' ? '🎟️ チケ10枚' : '💰 4,500 G（お得！）'}
             </div>
           </button>
         </div>
@@ -269,9 +329,9 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { id: 'tea', emoji: '☕', label: 'お茶会', sub: 'なかよし+15', cost: 800 },
-              { id: 'sweets', emoji: '🎂', label: 'スイーツ会', sub: 'なかよし+40', cost: 2500 },
-              { id: 'fes', emoji: '🎇', label: '音楽フェス', sub: '全員+100!', cost: 8000 },
+              { id: 'tea', emoji: '☕', label: 'お茶会', sub: '部屋全員+15', sub2: 'EXP+150', cost: 800 },
+              { id: 'sweets', emoji: '🎂', label: 'スイーツ会', sub: '部屋全員+40', sub2: '卵+600pt', cost: 2500 },
+              { id: 'fes', emoji: '🎇', label: '音楽フェス', sub: '部屋全員+100', sub2: '卵+1800pt', cost: 8000 },
             ] as const
           ).map((p) => (
             <button
@@ -287,7 +347,8 @@ export const GachaTab: React.FC<GachaTabProps> = ({
             >
               <div className="text-xl">{p.emoji}</div>
               <div className="text-[10.5px] font-black text-stone-800">{p.label}</div>
-              <div className="text-[9px] font-bold text-rose-600">{p.sub}</div>
+              <div className="text-[8.5px] font-bold text-rose-600">{p.sub}</div>
+              <div className="text-[8.5px] font-bold text-emerald-700">{p.sub2}</div>
               <div className="mt-1 text-[9.5px] font-black text-amber-800 tabular-nums">
                 {p.cost.toLocaleString()}G
               </div>
@@ -299,16 +360,18 @@ export const GachaTab: React.FC<GachaTabProps> = ({
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            disabled={coins < 1500}
+            disabled={!hasWarmingEggs || coins < 1500}
             onClick={onBuyEggWarmer}
             className={`rounded-2xl border p-2.5 text-left transition-all ${
-              coins >= 1500
+              hasWarmingEggs && coins >= 1500
                 ? 'bg-white border-orange-300 hover:bg-orange-50 active:scale-95'
                 : 'bg-stone-100 border-stone-200 opacity-50 cursor-not-allowed'
             }`}
           >
             <div className="text-xs font-black text-stone-800">🔥 ほっかほかカイロ</div>
-            <div className="text-[9.5px] text-stone-500 mt-0.5">全タマゴ +1,500pt</div>
+            <div className="text-[9.5px] text-stone-500 mt-0.5">
+              {hasWarmingEggs ? '全タマゴ +1,500pt' : '孵化待ちタマゴを先にかえしてね'}
+            </div>
             <div className="text-[10.5px] font-black text-orange-700 mt-1">1,500 G</div>
           </button>
 
@@ -433,7 +496,7 @@ export const GachaTab: React.FC<GachaTabProps> = ({
                         </span>
                       ) : (
                         <span className="text-[9px] text-amber-200 font-bold">
-                          +100G & {res.bonusFoodEmoji}
+                          +{res.bonusCoins ?? 100}G & {res.bonusFoodEmoji}
                         </span>
                       )}
                     </div>

@@ -47,7 +47,7 @@ export const GameTab: React.FC<GameTabProps> = ({
             <div>
               <h2 className="text-sm font-black">ピアノ連動ミニゲーム</h2>
               <p className="text-[11px] opacity-75">
-                遊んだ打鍵はそのまま畑の野菜とピノまるの成長になります！
+                遊んだ打鍵はそのまま音のタマゴとピノまるの成長になります！
               </p>
             </div>
           </div>
@@ -121,7 +121,7 @@ export const GameTab: React.FC<GameTabProps> = ({
             <div>
               <div className="text-base font-black leading-tight">ぴあのポン！</div>
               <div className="text-[11px] text-indigo-100 font-bold">
-                全20曲（最上級クラシック両手・お手本・伴奏）・🥁GMドラム
+                全20曲（最上級クラシック両手・お手本・伴奏）・🥁ドラムモード
               </div>
             </div>
           </div>
@@ -243,7 +243,7 @@ export const GameTab: React.FC<GameTabProps> = ({
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-black">
+          <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-black">
             <span className="px-2 py-0.5 rounded-full bg-white/40 flex items-center gap-1">
               <Music className="w-3 h-3" /> シ→ミ連打
             </span>

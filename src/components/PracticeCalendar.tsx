@@ -276,7 +276,7 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
         </div>
 
         {/* Legend */}
-        <div className="mt-2 flex items-center justify-center gap-3 text-[10px] font-bold text-stone-500">
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-bold text-stone-500">
           <span>🌱 1〜1,499打鍵</span>
           <span>🌿 1,500打鍵〜</span>
           <span>💮 20分達成！(5,000打鍵)</span>
@@ -286,8 +286,13 @@ export const PracticeCalendar: React.FC<PracticeCalendarProps> = ({
       {/* Selected Day Detail Card */}
       <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-3 py-2 flex items-center justify-between gap-2 text-xs">
         <div>
-          <div className="font-extrabold text-stone-800 flex items-center gap-1.5">
-            <span>{selectedDateKey}</span>
+          <div className="font-extrabold text-stone-800 flex items-center gap-1.5 flex-wrap">
+            <span>
+              {(() => {
+                const [y, m, d] = selectedDateKey.split('-').map(Number);
+                return y && m && d ? `${y}年${m}月${d}日` : selectedDateKey;
+              })()}
+            </span>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-amber-200 text-stone-700">
               {selectedTier.emoji} {selectedTier.label}
             </span>

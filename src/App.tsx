@@ -224,6 +224,9 @@ export default function App() {
               ownedHouseItems={farm.state.ownedHouseItems}
               ownedOutfits={farm.state.ownedOutfits}
               foods={farm.state.foods}
+              hasWarmingEggs={farm.state.eggs
+                .slice(0, farm.state.unlockedEggSlots)
+                .some((e) => e.progress < e.requiredPoints)}
               onPullGacha={farm.pullGacha}
               onBuySelectShopItem={farm.buySelectShopItem}
               onBuyFood={farm.buyFood}
@@ -248,6 +251,7 @@ export default function App() {
               onSetFurniture={farm.setRoomFurniture}
               onUpgradeRoom={farm.upgradeRoom}
               onSetOutfitSlot={farm.setPinomaruOutfitSlot}
+              onGoToGacha={() => setActiveTab('gacha')}
             />
           )}
 

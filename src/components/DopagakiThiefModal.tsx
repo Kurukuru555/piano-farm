@@ -45,7 +45,7 @@ export const DopagakiThiefModal: React.FC<DopagakiThiefModalProps> = ({
               ? '🚨 緊急イベント発生！！'
               : step === 1
                 ? '💨 アイテムが吸い込まれていく！！'
-                : '✨ 新バランスでリスタート！'}
+                : '✨ ここから取り返そう！'}
           </span>
         </div>
 
@@ -151,7 +151,7 @@ export const DopagakiThiefModal: React.FC<DopagakiThiefModalProps> = ({
             <>
               <div className="font-black text-emerald-300 mb-0.5">🌟 ピノまる</div>
               <p className="font-bold">
-                「うわーん、ぜんぶ盗まれちゃった！でも大丈夫！20分＝5,000打鍵の新バランスで、前よりもっとすっごい音楽ハウスを一緒につくろうね！」
+                「うわーん、ぜんぶ盗まれちゃった！でも大丈夫！毎日20分のピアノ練習で、前よりもっとすっごい音楽ハウスを一緒につくり直そうね！」
               </p>
             </>
           )}

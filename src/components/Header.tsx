@@ -170,29 +170,29 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Bottom Row: Coins, Streak & Backlight Wake Lock */}
-        <div className="mt-2 flex items-center justify-between gap-1.5 text-xs font-bold">
+        {/* Bottom Row: Coins, Help, SFX, Wake Lock & Streak (wraps cleanly on narrow phones) */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold">
           <div
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg ${
               isNight ? 'bg-slate-800 text-amber-300' : 'bg-amber-100/90 text-amber-900'
             }`}
           >
-            <Coins className="w-3.5 h-3.5 text-amber-500" />
+            <Coins className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <span className="tabular-nums">{coins.toLocaleString()} G</span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap justify-end">
             <button
               type="button"
               onClick={onOpenHelp}
               title="あそびかたを見る"
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-extrabold transition-all active:scale-95 ${
                 isNight
                   ? 'bg-indigo-900 text-amber-200 border border-indigo-700'
                   : 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
               }`}
             >
-              <HelpCircle className="w-3 h-3 text-emerald-600" />
+              <HelpCircle className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>あそびかた</span>
             </button>
 
@@ -200,7 +200,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onToggleSfx}
               title="操作時の効果音（SE）をON/OFFします"
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+              className={`flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10.5px] font-extrabold transition-all active:scale-95 ${
                 sfxEnabled
                   ? 'bg-sky-100 text-sky-800 border border-sky-300'
                   : isNight
@@ -213,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
               ) : (
                 <VolumeX className="w-3 h-3" />
               )}
-              <span>効果音</span>
+              <span>音</span>
             </button>
 
             {wakeLockSupported && (
@@ -221,7 +221,7 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={onToggleWakeLock}
                 title="練習中に画面が消えないように常時点灯します"
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                className={`flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10.5px] font-extrabold transition-all active:scale-95 ${
                   wakeLockEnabled
                     ? wakeLockActive
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
@@ -241,7 +241,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
 
             <div
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg ${
+              className={`flex items-center gap-0.5 px-2 py-1 rounded-lg ${
                 isNight ? 'bg-slate-800 text-orange-300' : 'bg-orange-100/80 text-orange-900'
               }`}
             >

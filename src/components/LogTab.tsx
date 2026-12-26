@@ -3,7 +3,6 @@ import {
   Activity,
   Award,
   BarChart3,
-  BookOpen,
   Check,
   Download,
   Mic,
@@ -13,7 +12,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { CROPS, QUALITY_LIST, QUALITY_MAP } from '../data/catalog';
+import { QUALITY_LIST, QUALITY_MAP } from '../data/catalog';
 import { MASCOT_STAGES, MascotProgressInfo } from '../lib/mascot';
 import { formatPracticeDuration, getEstimatedPracticeSeconds } from '../lib/practiceTime';
 import {
@@ -30,7 +29,6 @@ import {
   OutputTarget,
   PracticeRecording,
 } from '../types/game';
-import { CropArt } from './CropArt';
 import { MascotArt } from './MascotArt';
 import { PracticeCalendar } from './PracticeCalendar';
 
@@ -100,9 +98,6 @@ export const LogTab: React.FC<LogTabProps> = ({
     onRenameRecording(id, draftTitle);
     setEditingId(null);
   };
-  const discoveredCount = CROPS.filter(
-    (c) => (encyclopedia[c.id]?.harvestCount || 0) > 0
-  ).length;
 
   const metrics = [
     {
@@ -132,7 +127,7 @@ export const LogTab: React.FC<LogTabProps> = ({
   ];
 
   const handleReset = () => {
-    if (window.confirm('すべての農園データと練習ログを初期化しますか？この操作は取り消せません。')) {
+    if (window.confirm('すべての音楽ハウスデータと練習ログを初期化しますか？この操作は取り消せません。')) {
       onResetData();
     }
   };
@@ -254,7 +249,7 @@ export const LogTab: React.FC<LogTabProps> = ({
           <div className="py-6 text-center text-stone-500 text-xs space-y-1">
             <div className="text-xl">🎙️</div>
             <div className="font-bold">まだ録音がありません</div>
-            <div>「畑」タブの「演奏を録音」ボタンからいつでも録音できます！</div>
+            <div>「ハウス」タブの「演奏を録音」ボタンからいつでも録音できます！</div>
           </div>
         ) : (
           <div className="mt-3 space-y-2">
@@ -522,61 +517,6 @@ export const LogTab: React.FC<LogTabProps> = ({
                 >
                   Lv.{st.minLevel}〜
                 </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Vegetable Encyclopedia */}
-      <div className="rounded-2xl bg-white/90 border border-amber-200 p-3.5 shadow-xs">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-stone-800">
-            <BookOpen className="w-4 h-4 text-emerald-600" />
-            野菜図鑑
-          </div>
-          <span className="text-xs font-bold text-emerald-700">
-            {discoveredCount} / {CROPS.length} 収穫済み
-          </span>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {CROPS.map((crop) => {
-            const entry = encyclopedia[crop.id];
-            const discovered = (entry?.harvestCount || 0) > 0;
-            const bestQ = entry?.bestQuality ? QUALITY_MAP[entry.bestQuality] : null;
-
-            return (
-              <div
-                key={crop.id}
-                className={`rounded-2xl border p-2.5 flex flex-col items-center text-center ${
-                  discovered
-                    ? 'bg-amber-50/70 border-amber-200'
-                    : 'bg-stone-100/80 border-stone-200 opacity-70'
-                }`}
-              >
-                <div className={discovered ? '' : 'brightness-0 opacity-25'}>
-                  <CropArt cropId={crop.id} progress={1} health="healthy" size={54} />
-                </div>
-                <div className="text-xs font-extrabold text-stone-800 mt-1">
-                  {discovered ? crop.name : '？？？'}
-                </div>
-                {discovered ? (
-                  <>
-                    <div className="text-[10px] text-stone-500 mt-0.5">
-                      収穫 {entry.harvestCount}回
-                    </div>
-                    {bestQ && (
-                      <span
-                        className={`mt-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${bestQ.badgeClass}`}
-                      >
-                        最高: {bestQ.label}
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <div className="text-[10px] text-stone-400 mt-0.5">未収穫</div>
-                )}
               </div>
             );
           })}

@@ -137,7 +137,11 @@ export const MascotCard: React.FC<MascotCardProps> = ({
           <div>
             <div className="flex items-center justify-between text-[10px] font-bold opacity-80 mb-0.5 tabular-nums">
               {progress.isMaxLevel ? (
-                <span className="text-amber-600 font-black flex items-center gap-1">
+                <span
+                  className={`font-black flex items-center gap-1 ${
+                    isNight ? 'text-amber-300' : 'text-amber-600'
+                  }`}
+                >
                   <Sparkles className="w-3 h-3" /> MAX LEVEL（最強！）
                 </span>
               ) : (
@@ -146,7 +150,11 @@ export const MascotCard: React.FC<MascotCardProps> = ({
                 </span>
               )}
               {progress.nextStage && (
-                <span className="text-emerald-600 font-extrabold">
+                <span
+                  className={`font-extrabold ${
+                    isNight ? 'text-emerald-300' : 'text-emerald-600'
+                  }`}
+                >
                   進化まであと{progress.levelsToNextStage}Lv
                 </span>
               )}

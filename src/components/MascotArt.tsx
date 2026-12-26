@@ -260,9 +260,11 @@ export const MascotArt: React.FC<MascotArtProps> = ({
         </g>
       )}
 
-      {/* Headgear / Sprout by Stage */}
-      {/* Stage 1 & 3: Cute head sprout */}
-      {(stage === 1 || stage === 3) && (
+      {/* Headgear / Sprout by Stage (hidden when a dress-up hat is equipped!) */}
+      {!outfit?.hatId && (
+        <>
+          {/* Stage 1 & 3: Cute head sprout */}
+          {(stage === 1 || stage === 3) && (
         <g>
           <path d="M55 34 L55 21" stroke="#16a34a" strokeWidth="3" strokeLinecap="round" />
           <path d="M55 24 Q43 14 42 23 Q46 29 55 26" fill="#4ade80" stroke="#15803d" strokeWidth="1.8" />
@@ -324,39 +326,198 @@ export const MascotArt: React.FC<MascotArtProps> = ({
           <circle cx="66" cy="28" r="2.2" fill="#34d399" />
         </g>
       )}
-
-      {/* Optional Dress-Up Outfit Overlays */}
-      {outfit?.bodyId && OUTFIT_MAP[outfit.bodyId] && (
-        <text x="84" y="84" textAnchor="middle" fontSize="22">
-          {OUTFIT_MAP[outfit.bodyId].emoji}
-        </text>
-      )}
-      {outfit?.faceId && (
-        <>
-          {outfit.faceId === 'face_glasses' ? (
-            <g stroke="#292524" strokeWidth="2.2" fill="rgba(255,255,255,0.35)">
-              <circle cx="44" cy="54" r="7.5" />
-              <circle cx="66" cy="54" r="7.5" />
-              <line x1="51.5" y1="54" x2="58.5" y2="54" />
-            </g>
-          ) : outfit.faceId === 'face_sunglass' ? (
-            <g stroke="#1c1917" strokeWidth="2" fill="#18181b">
-              <rect x="35" y="48" width="17" height="11" rx="4" />
-              <rect x="58" y="48" width="17" height="11" rx="4" />
-              <line x1="52" y1="53" x2="58" y2="53" />
-            </g>
-          ) : OUTFIT_MAP[outfit.faceId] ? (
-            <text x="27" y="64" textAnchor="middle" fontSize="14">
-              {OUTFIT_MAP[outfit.faceId].emoji}
-            </text>
-          ) : null}
         </>
       )}
-      {outfit?.hatId && OUTFIT_MAP[outfit.hatId] && (
-        <text x="55" y="23" textAnchor="middle" fontSize="24">
-          {OUTFIT_MAP[outfit.hatId].emoji}
+
+      {/* Custom SVG Dress-Up Outfit Overlays (fitted cleanly to Pinomaru's body!) */}
+      {/* Body Accessories (neck / chest / wings) */}
+      {outfit?.bodyId === 'body_scarf' && (
+        <g>
+          <rect x="34" y="69" width="42" height="9" rx="4" fill="#ffffff" stroke="#292524" strokeWidth="1.8" />
+          <rect x="41" y="69" width="4" height="5.5" fill="#1c1917" />
+          <rect x="49" y="69" width="4" height="5.5" fill="#1c1917" />
+          <rect x="57" y="69" width="4" height="5.5" fill="#1c1917" />
+          <rect x="65" y="69" width="4" height="5.5" fill="#1c1917" />
+          <rect x="63" y="75" width="9" height="14" rx="3" fill="#ffffff" stroke="#292524" strokeWidth="1.6" />
+          <rect x="66" y="78" width="3" height="4" fill="#1c1917" />
+        </g>
+      )}
+      {outfit?.bodyId === 'body_bowtie' && (
+        <g>
+          <polygon points="55,74 44,68 44,80" fill="#ef4444" stroke="#991b1b" strokeWidth="1.5" strokeLinejoin="round" />
+          <polygon points="55,74 66,68 66,80" fill="#ef4444" stroke="#991b1b" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="55" cy="74" r="3.5" fill="#dc2626" stroke="#991b1b" strokeWidth="1.3" />
+        </g>
+      )}
+      {outfit?.bodyId === 'body_apron' && (
+        <g>
+          <path d="M 38 72 L 72 72 L 76 92 Q 55 97 34 92 Z" fill="#fff1f2" stroke="#f43f5e" strokeWidth="1.8" />
+          <circle cx="55" cy="83" r="4.5" fill="#fda4af" />
+        </g>
+      )}
+      {(outfit?.bodyId === 'body_cape' || outfit?.bodyId === 'body_galaxy_cape_lv85') && (
+        <g>
+          <path
+            d="M 30 70 Q 18 88 26 96 L 84 96 Q 92 88 80 70 Z"
+            fill={outfit.bodyId === 'body_galaxy_cape_lv85' ? '#312e81' : '#4f46e5'}
+            stroke="#fbbf24"
+            strokeWidth="2"
+            opacity="0.9"
+          />
+          <circle cx="42" cy="84" r="1.8" fill="#fef08a" />
+          <circle cx="67" cy="82" r="2.2" fill="#fde047" />
+          <circle cx="55" cy="89" r="1.6" fill="#38bdf8" />
+        </g>
+      )}
+      {outfit?.bodyId === 'body_wings' && (
+        <g>
+          <path d="M 24 66 Q 5 52 12 40 Q 22 44 28 58 Z" fill="#fbcfe8" stroke="#ec4899" strokeWidth="1.8" />
+          <path d="M 86 66 Q 105 52 98 40 Q 88 44 82 58 Z" fill="#bae6fd" stroke="#0ea5e9" strokeWidth="1.8" />
+        </g>
+      )}
+      {(outfit?.bodyId === 'body_baton' || outfit?.bodyId === 'body_violin_lv50') && (
+        <text x="88" y="78" textAnchor="middle" fontSize="20">
+          {outfit.bodyId === 'body_baton' ? '🪄' : '🎻'}
         </text>
       )}
+
+      {/* Face Accessories (fitted on eyes / cheeks) */}
+      {outfit?.faceId === 'face_glasses' && (
+        <g stroke="#292524" strokeWidth="2.2" fill="rgba(255,255,255,0.35)">
+          <circle cx="44" cy="54" r="7.5" />
+          <circle cx="66" cy="54" r="7.5" />
+          <line x1="51.5" y1="54" x2="58.5" y2="54" />
+        </g>
+      )}
+      {outfit?.faceId === 'face_sunglass' && (
+        <g stroke="#1c1917" strokeWidth="2" fill="#18181b">
+          <rect x="35" y="48" width="17" height="11" rx="4" />
+          <rect x="58" y="48" width="17" height="11" rx="4" />
+          <line x1="52" y1="53" x2="58" y2="53" />
+        </g>
+      )}
+      {outfit?.faceId === 'face_blush' && (
+        <g fill="#fb7185" opacity="0.85">
+          <circle cx="35" cy="61" r="3.5" />
+          <circle cx="75" cy="61" r="3.5" />
+        </g>
+      )}
+      {outfit?.faceId === 'face_star_cheek' && (
+        <g fill="#facc15" stroke="#ca8a04" strokeWidth="0.8">
+          <text x="34" y="65" textAnchor="middle" fontSize="11">★</text>
+          <text x="76" y="65" textAnchor="middle" fontSize="11">★</text>
+        </g>
+      )}
+      {outfit?.faceId === 'face_note_cheek' && (
+        <g fill="#ec4899">
+          <text x="34" y="65" textAnchor="middle" fontSize="11" fontWeight="900">♪</text>
+          <text x="76" y="65" textAnchor="middle" fontSize="11" fontWeight="900">♪</text>
+        </g>
+      )}
+      {outfit?.faceId === 'face_sparkle_eye' && (
+        <g fill="#fef08a">
+          <text x="44" y="57" textAnchor="middle" fontSize="10">✦</text>
+          <text x="66" y="57" textAnchor="middle" fontSize="10">✦</text>
+        </g>
+      )}
+      {outfit?.faceId === 'face_monocle_lv70' && (
+        <g>
+          <circle cx="66" cy="54" r="8" fill="rgba(254,240,138,0.22)" stroke="#d97706" strokeWidth="2.2" />
+          <path d="M 74 56 Q 80 68 74 78" fill="none" stroke="#d97706" strokeWidth="1.5" strokeDasharray="2 2" />
+        </g>
+      )}
+
+      {/* Hat Accessories (cleanly fitted on top of Pinomaru's head!) */}
+      {outfit?.hatId === 'hat_ribbon' && (
+        <g>
+          <polygon points="55,31 41,22 43,35" fill="#f43f5e" stroke="#9f1239" strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="55,31 69,22 67,35" fill="#f43f5e" stroke="#9f1239" strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="55" cy="30" r="4" fill="#fb7185" stroke="#9f1239" strokeWidth="1.5" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_beret' && (
+        <g>
+          <ellipse cx="55" cy="31" rx="26" ry="10" fill="#ec4899" stroke="#831843" strokeWidth="2" />
+          <path d="M 55 21 L 58 15" stroke="#831843" strokeWidth="2.5" strokeLinecap="round" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_headphone' && (
+        <g>
+          <path d="M 27 52 Q 27 20 55 20 Q 83 20 83 52" fill="none" stroke="#0ea5e9" strokeWidth="4.5" strokeLinecap="round" />
+          <rect x="21" y="46" width="9" height="16" rx="4" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1.8" />
+          <rect x="80" y="46" width="9" height="16" rx="4" fill="#0284c7" stroke="#0c4a6e" strokeWidth="1.8" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_flower' && (
+        <g>
+          <path d="M 33 33 Q 55 24 77 33" stroke="#16a34a" strokeWidth="4" fill="none" strokeLinecap="round" />
+          <circle cx="40" cy="30" r="5" fill="#f472b6" stroke="#be185d" strokeWidth="1.3" />
+          <circle cx="55" cy="27" r="5.5" fill="#fde047" stroke="#ca8a04" strokeWidth="1.3" />
+          <circle cx="70" cy="30" r="5" fill="#38bdf8" stroke="#0369a1" strokeWidth="1.3" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_bunny' && (
+        <g>
+          <ellipse cx="42" cy="18" rx="6.5" ry="15" fill="#ffffff" stroke="#ec4899" strokeWidth="2" />
+          <ellipse cx="42" cy="18" rx="3" ry="9" fill="#fbcfe8" />
+          <ellipse cx="68" cy="18" rx="6.5" ry="15" fill="#ffffff" stroke="#ec4899" strokeWidth="2" />
+          <ellipse cx="68" cy="18" rx="3" ry="9" fill="#fbcfe8" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_tophat' && (
+        <g>
+          <ellipse cx="55" cy="33" rx="26" ry="5.5" fill="#1e1b4b" stroke="#fbbf24" strokeWidth="1.8" />
+          <rect x="40" y="13" width="30" height="20" rx="3" fill="#312e81" stroke="#fbbf24" strokeWidth="1.8" />
+          <rect x="40" y="26" width="30" height="4.5" fill="#fbbf24" />
+        </g>
+      )}
+      {(outfit?.hatId === 'hat_tiara' || outfit?.hatId === 'hat_legend_crown_lv100') && (
+        <g>
+          <path
+            d="M 37 33 L 42 18 L 50 26 L 55 12 L 60 26 L 68 18 L 73 33 Z"
+            fill={outfit.hatId === 'hat_legend_crown_lv100' ? '#e0f2fe' : '#fde047'}
+            stroke={outfit.hatId === 'hat_legend_crown_lv100' ? '#0284c7' : '#ca8a04'}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <circle cx="55" cy="24" r="3.5" fill="#ec4899" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_halo' && (
+        <ellipse cx="55" cy="18" rx="19" ry="5.5" fill="none" stroke="#fde047" strokeWidth="3.5" />
+      )}
+      {outfit?.hatId === 'hat_witch_lv40' && (
+        <g>
+          <ellipse cx="55" cy="33" rx="29" ry="6" fill="#4c1d95" stroke="#fbbf24" strokeWidth="1.8" />
+          <polygon points="36,32 55,6 74,32" fill="#5b21b6" stroke="#fbbf24" strokeWidth="1.8" strokeLinejoin="round" />
+        </g>
+      )}
+      {outfit?.hatId === 'hat_unicorn_lv60' && (
+        <g>
+          <polygon points="48,31 55,8 62,31" fill="#fde047" stroke="#ec4899" strokeWidth="2" strokeLinejoin="round" />
+          <ellipse cx="39" cy="27" rx="5" ry="9" fill="#fbcfe8" stroke="#ec4899" strokeWidth="1.8" />
+          <ellipse cx="71" cy="27" rx="5" ry="9" fill="#bae6fd" stroke="#0ea5e9" strokeWidth="1.8" />
+        </g>
+      )}
+      {outfit?.hatId &&
+        ![
+          'hat_ribbon',
+          'hat_beret',
+          'hat_headphone',
+          'hat_flower',
+          'hat_bunny',
+          'hat_tophat',
+          'hat_tiara',
+          'hat_legend_crown_lv100',
+          'hat_halo',
+          'hat_witch_lv40',
+          'hat_unicorn_lv60',
+        ].includes(outfit.hatId) &&
+        OUTFIT_MAP[outfit.hatId] && (
+          <text x="55" y="23" textAnchor="middle" fontSize="22">
+            {OUTFIT_MAP[outfit.hatId].emoji}
+          </text>
+        )}
     </svg>
   );
 };

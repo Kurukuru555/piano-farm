@@ -8,6 +8,7 @@ import { GachaTab } from './components/GachaTab';
 import { GameTab } from './components/GameTab';
 import { Header } from './components/Header';
 import { HouseTab } from './components/HouseTab';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { LogTab } from './components/LogTab';
 import { MarioAdventureGame } from './components/MarioAdventureGame';
 import { MascotCard } from './components/MascotCard';
@@ -38,6 +39,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ classN
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('house');
   const [bleModalOpen, setBleModalOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [bounceGameOpen, setBounceGameOpen] = useState(false);
   const [marioMode, setMarioMode] = useState<'closed' | 'adventure' | 'coin'>('closed');
   const [replayRecording, setReplayRecording] = useState<PracticeRecording | null>(null);
@@ -99,6 +101,10 @@ export default function App() {
           onToggleWakeLock={wakeLock.toggle}
           sfxEnabled={sfxOn}
           onToggleSfx={handleToggleSfx}
+          onOpenHelp={() => {
+            playSfx('tap');
+            setHelpModalOpen(true);
+          }}
         />
 
         {/* Toast Notification */}
@@ -413,6 +419,9 @@ export default function App() {
           onClose={() => setReplayRecording(null)}
         />
       )}
+
+      {/* How to Play Guide Modal */}
+      {helpModalOpen && <HowToPlayModal onClose={() => setHelpModalOpen(false)} />}
 
       {/* Update Notice Modal */}
       {updateNoticeOpen && <UpdateNoticeModal onClose={handleCloseUpdateNotice} />}

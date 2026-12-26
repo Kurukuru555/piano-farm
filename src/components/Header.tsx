@@ -4,6 +4,7 @@ import {
   BluetoothConnected,
   Coins,
   Flame,
+  HelpCircle,
   Lightbulb,
   LightbulbOff,
   Mic,
@@ -33,6 +34,7 @@ interface HeaderProps {
   onToggleWakeLock: () => void;
   sfxEnabled: boolean;
   onToggleSfx: () => void;
+  onOpenHelp: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -52,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleWakeLock,
   sfxEnabled,
   onToggleSfx,
+  onOpenHelp,
 }) => {
   const isNight = timePower.isSleepTime;
 
@@ -178,7 +181,21 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="tabular-nums">{coins.toLocaleString()} G</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              title="あそびかたを見る"
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold transition-all active:scale-95 ${
+                isNight
+                  ? 'bg-indigo-900 text-amber-200 border border-indigo-700'
+                  : 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
+              }`}
+            >
+              <HelpCircle className="w-3 h-3 text-emerald-600" />
+              <span>あそびかた</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleSfx}

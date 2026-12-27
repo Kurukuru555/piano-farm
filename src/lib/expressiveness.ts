@@ -24,16 +24,15 @@ export function scoreToQualityRank(score: number): QualityRank {
 }
 
 /**
- * Evaluates expressiveness (0-100 points) from the sliding window of up to 100 recent notes
- * and recent damper pedal events:
- * 1. Dynamics (max 40pt): Velocity standard deviation & range (max - min)
- * 2. Two-hand balance (max 25pt): Balance of notes < 60 (below Middle C) and >= 60
- * 3. Chord / Legato (max 20pt): Ratio of notes played simultaneously or overlapping previous notes
- * 4. Pedal usage (max 15pt): Moderate CC#64 press/release transitions
+ * Evaluates expressiveness (0-100 points) from the sliding window of up to 100 recent notes.
+ * Pedal usage is intentionally excluded so pieces played without pedal can still reach 100pt:
+ * 1. Dynamics (max 45pt): Velocity standard deviation & range (max - min)
+ * 2. Two-hand balance (max 30pt): Balance of notes < 60 (below Middle C) and >= 60
+ * 3. Chord / Legato (max 25pt): Ratio of notes played simultaneously or overlapping previous notes
  */
 export function evaluateExpressiveness(
   notes: NoteRecord[],
-  pedalEvents: PedalRecord[]
+  _pedalEvents: PedalRecord[] = []
 ): ExpressivenessBreakdown {
   const windowNotes = notes.slice(-WINDOW_SIZE);
   const count = windowNotes.length;
@@ -50,7 +49,7 @@ export function evaluateExpressiveness(
     };
   }
 
-  // 1. Dynamics (max 40pt)
+  // 1. Dynamics (max 45pt)
   let dynamics = 0;
   if (count >= 2) {
     let sum = 0;
@@ -70,13 +69,13 @@ export function evaluateExpressiveness(
     const stdDev = Math.sqrt(varianceSum / count);
     const range = maxV - minV;
 
-    // stdDev of ~22+ gets full 24pt; range of ~65+ gets full 16pt
-    const stdScore = Math.min(24, (stdDev / 22) * 24);
-    const rangeScore = Math.min(16, (range / 65) * 16);
+    // stdDev of ~22+ gets full 27pt; range of ~65+ gets full 18pt
+    const stdScore = Math.min(27, (stdDev / 22) * 27);
+    const rangeScore = Math.min(18, (range / 65) * 18);
     dynamics = Math.round(stdScore + rangeScore);
   }
 
-  // 2. Two-hand balance (max 25pt)
+  // 2. Two-hand balance (max 30pt)
   let leftCount = 0;
   let rightCount = 0;
   for (const n of windowNotes) {
@@ -86,14 +85,14 @@ export function evaluateExpressiveness(
   let handBalance = 0;
   if (leftCount > 0 && rightCount > 0) {
     const minorRatio = Math.min(leftCount, rightCount) / count; // 0 to 0.5
-    // Reaches full 25pt at 35%/65% or more balanced
-    handBalance = Math.round(Math.min(25, (minorRatio / 0.35) * 25));
+    // Reaches full 30pt at 35%/65% or more balanced
+    handBalance = Math.round(Math.min(30, (minorRatio / 0.35) * 30));
   } else {
     // Only one hand played
-    handBalance = 3;
+    handBalance = 4;
   }
 
-  // 3. Chord / Legato (max 20pt)
+  // 3. Chord / Legato (max 25pt)
   let overlapNotes = 0;
   for (let i = 0; i < count; i++) {
     const curr = windowNotes[i];
@@ -115,41 +114,17 @@ export function evaluateExpressiveness(
     }
   }
   const overlapRatio = overlapNotes / count;
-  // 55%+ chord/legato ratio earns full 20pt
-  const chordLegato = Math.round(Math.min(20, (overlapRatio / 0.55) * 20));
+  // 55%+ chord/legato ratio earns full 25pt
+  const chordLegato = Math.round(Math.min(25, (overlapRatio / 0.55) * 25));
 
-  // 4. Pedal usage (max 15pt)
-  const oldestNoteTs = windowNotes[0].timestamp;
-  const recentPedals = pedalEvents.filter((p) => p.timestamp >= oldestNoteTs - 15000);
-  let pedalTransitions = 0;
-  for (let i = 1; i < recentPedals.length; i++) {
-    if (recentPedals[i].pressed !== recentPedals[i - 1].pressed) {
-      pedalTransitions++;
-    }
-  }
-  if (recentPedals.length === 1 && recentPedals[0].pressed) {
-    pedalTransitions = 1;
-  }
-
-  let pedal = 0;
-  if (pedalTransitions === 0) {
-    pedal = 0;
-  } else if (pedalTransitions <= 24) {
-    // 6+ transitions (3 full press-release cycles) reaches full 15pt
-    pedal = Math.round(Math.min(15, (pedalTransitions / 6) * 15));
-  } else {
-    // Slightly penalize excessive frantic pedal mashing
-    pedal = Math.max(8, Math.round(15 - (pedalTransitions - 24) * 0.3));
-  }
-
-  const total = Math.max(0, Math.min(100, dynamics + handBalance + chordLegato + pedal));
+  const total = Math.max(0, Math.min(100, dynamics + handBalance + chordLegato));
 
   return {
     total,
     dynamics,
     handBalance,
     chordLegato,
-    pedal,
+    pedal: 0,
     rank: scoreToQualityRank(total),
     sampleCount: count,
   };

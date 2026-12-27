@@ -103,26 +103,20 @@ export const LogTab: React.FC<LogTabProps> = ({
     {
       label: '強弱の幅（Velocity差）',
       score: expressiveness.dynamics,
-      max: 40,
+      max: 45,
       color: 'bg-rose-500',
     },
     {
       label: '両手バランス（中央ド基準）',
       score: expressiveness.handBalance,
-      max: 25,
+      max: 30,
       color: 'bg-amber-500',
     },
     {
       label: '和音・レガート感',
       score: expressiveness.chordLegato,
-      max: 20,
+      max: 25,
       color: 'bg-emerald-500',
-    },
-    {
-      label: 'ペダル活用（CC#64）',
-      score: expressiveness.pedal,
-      max: 15,
-      color: 'bg-sky-500',
     },
   ];
 
